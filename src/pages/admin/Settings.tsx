@@ -74,6 +74,7 @@ export default function SettingsPage() {
             </Field>
           </div>
           <Field label="Logo"><MediaPicker value={media.find((m) => m.url === s.logoUrl)?.id} kinds={['image']} onChange={(m) => setS({ ...s, logoUrl: m?.url })} /></Field>
+          <Field label="Login page background image"><MediaPicker value={media.find((m) => m.url === s.heroImageUrl)?.id} kinds={['image']} onChange={(m) => setS({ ...s, heroImageUrl: m?.url })} /></Field>
           <Field label="Intro video (plays once after login, skippable)"><MediaPicker value={media.find((m) => m.url === s.introVideoUrl)?.id} kinds={['video']} onChange={(m) => setS({ ...s, introVideoUrl: m?.url })} /></Field>
         </Card>
 
@@ -111,6 +112,37 @@ export default function SettingsPage() {
             <Field label="Title"><input className={inputCls} value={cert.title} onChange={(e) => setS({ ...s, certificate: { ...cert, title: e.target.value } })} /></Field>
           </div>
           <Field label="Text" hint="Placeholders: {name} {session} {event} {minutes}"><textarea rows={2} className={inputCls} value={cert.body} onChange={(e) => setS({ ...s, certificate: { ...cert, body: e.target.value } })} /></Field>
+        </Card>
+
+        <Card className="space-y-3 p-5">
+          <div className="font-semibold">Help & FAQ</div>
+          {(s.faqs ?? []).map((f, i) => (
+            <div key={i} className="space-y-1.5 rounded-xl border p-3">
+              <div className="flex gap-2">
+                <input className={inputCls} value={f.q} placeholder="Question" onChange={(e) => setS({ ...s, faqs: (s.faqs ?? []).map((x, j) => (j === i ? { ...x, q: e.target.value } : x)) })} />
+                <button className="rounded px-2 text-red-600 hover:bg-red-50" onClick={() => setS({ ...s, faqs: (s.faqs ?? []).filter((_, j) => j !== i) })}>✕</button>
+              </div>
+              <textarea className={inputCls} rows={2} value={f.a} placeholder="Answer" onChange={(e) => setS({ ...s, faqs: (s.faqs ?? []).map((x, j) => (j === i ? { ...x, a: e.target.value } : x)) })} />
+            </div>
+          ))}
+          <Button size="sm" variant="outline" onClick={() => setS({ ...s, faqs: [...(s.faqs ?? []), { q: '', a: '' }] })}>+ Add FAQ</Button>
+        </Card>
+
+        <Card className="space-y-3 p-5">
+          <div className="font-semibold">Networking, music & social</div>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Lounge networking tables"><input type="number" min={0} max={40} className={inputCls} value={s.loungeTables ?? 8} onChange={(e) => setS({ ...s, loungeTables: +e.target.value })} /></Field>
+            <Field label="Seats per table"><input type="number" min={2} max={12} className={inputCls} value={s.tableSeats ?? 6} onChange={(e) => setS({ ...s, tableSeats: +e.target.value })} /></Field>
+          </div>
+          <Field label="Interest tags for AI matchmaking (comma separated)">
+            <input className={inputCls} value={(s.interestOptions ?? []).join(', ')} onChange={(e) => setS({ ...s, interestOptions: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} />
+          </Field>
+          <Field label="Background music (loops softly in the venue, visitors can mute)"><MediaPicker value={media.find((m) => m.url === s.bgMusicUrl)?.id} kinds={['other', 'video']} onChange={(m) => setS({ ...s, bgMusicUrl: m?.url })} /></Field>
+          <div className="grid grid-cols-2 gap-2">
+            {(['website', 'facebook', 'instagram', 'linkedin', 'youtube', 'x'] as const).map((k) => (
+              <input key={k} className={inputCls} placeholder={`${k} URL`} value={s.socialLinks?.[k] ?? ''} onChange={(e) => setS({ ...s, socialLinks: { ...(s.socialLinks ?? {}), [k]: e.target.value } })} />
+            ))}
+          </div>
         </Card>
 
         <Card className="space-y-3 p-5 xl:col-span-2">

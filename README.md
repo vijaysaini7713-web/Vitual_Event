@@ -3,6 +3,10 @@
 A self-controlled virtual event / virtual exhibition platform:
 3D-rendered venue with editable touch points and screens, booths with leads and chat, a **built-in live stage (no Zoom link)** with raise-hand → give-mic, live captions + translation, seat map, attention pings, and a Super Admin dashboard that controls everything.
 
+**Networking & engagement:** agenda / my agenda, speakers, attendee directory with AI matchmaking, business-card exchange, 1:1 chat, lounge networking tables, exhibitor finder, meeting booking with exhibitors, briefcase, quizzes, feedback forms, e-poster gallery with voting, leaderboard, FAQ.
+
+The demo venue is rendered in Blender (Cycles); `docs/blender/` has the script, so the scenes, screen positions and touch points can be regenerated.
+
 Requirements, competitor research and architecture: [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md).
 
 ---
@@ -32,7 +36,7 @@ Real audio/video needs LiveKit (below). Everything else works in demo mode.
 
 ### 1. Supabase (database, auth, realtime, storage)
 1. Create a project at supabase.com.
-2. Run the SQL in `supabase/migrations/20261216000000_virtual_event.sql` (SQL editor, or `supabase db push`).
+2. Run both SQL files in `supabase/migrations/` in order (SQL editor, or `supabase db push`).
 3. **The first account that registers becomes Super Admin.** Everyone after that follows *Event settings → Registration* (approval required by default; invited emails are approved automatically).
 4. Auth → URL configuration: add your site URL. Optionally turn off “Confirm email” for faster event registration.
 

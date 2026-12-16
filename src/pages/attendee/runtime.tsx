@@ -84,6 +84,7 @@ export function useRuntime(opts: { location: string; sessionId?: string; strict?
       if (c.kind !== 'upsert') return;
       const cmd = c.item;
       if ((cmd.to !== me.id && cmd.to !== 'all') || cmd.createdAt < mountedAt.current) return;
+      if (cmd.to === 'all' && cmd.by === me.id) return; // don't notify the organiser who sent it
       switch (cmd.type) {
         case 'ping':
           if (pingable) attRef.current.forcePing();

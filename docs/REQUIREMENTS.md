@@ -45,6 +45,33 @@ Sources reviewed (Dec 2026): vFairs, Airmeet, Hubilo, ON24, BigMarker, Kaltura, 
 | Reusable templates for the next event | — | ✅ export / import event package |
 | AI matchmaking, AI summaries, breakout rooms, 1:1 video | Airmeet, Kaltura, vFairs | ⏭ next phase (see §6) |
 
+## 3b. Gap check against the current platform (vehub.live / Craft Collective)
+Features found in the existing platform and how this build covers them:
+
+| Existing platform | This build |
+|---|---|
+| Lobby, Auditorium, Help Desk, Resource Center, Networking Lounge, Exhibition Zone | ✅ same zones, now Blender-rendered, editable from admin |
+| Intro “Click here to enter” video, background music with volume | ✅ intro video, background music toggle |
+| Welcome popup | ✅ welcome card with quick actions |
+| Agenda / My Agenda | ✅ agenda + bookmark “My agenda” + add to calendar (.ics) |
+| Speakers with bio & documents | ✅ speakers page (bio, their sessions) |
+| Attendees list, send/receive requests, My business cards | ✅ attendee directory, business-card exchange, contacts export |
+| AI Room (preferred attendees / exhibitors), Update AI profile | ✅ AI room matchmaking from interests + “looking for”, editable profile |
+| Group chat, attendee chat, help chat | ✅ lounge chat, 1:1 messages, help desk chat |
+| Networking tables | ✅ lounge tables with seats, table chat, audio/video via LiveKit |
+| Booth: brochures, videos, products, purchase enquiry | ✅ |
+| Book an appointment / My meetings | ✅ 30-min slots, exhibitor confirms, meeting chat, calendar file |
+| Exhibitors finder | ✅ search by name, product, region |
+| Briefcase | ✅ save any brochure/video, open later |
+| Polls, Ask a question | ✅ live polls, Q&A with upvotes |
+| Quiz, Feedback | ✅ quiz (scored, adds leaderboard points), feedback forms with ratings, results + CSV |
+| E-poster gallery, vote | ✅ gallery from media tagged “poster”, one vote per person, top voted |
+| Leaderboard with criteria | ✅ leaderboard + “how to earn points” |
+| Notifications | ✅ announcements, live toasts for requests/meetings/quizzes |
+| FAQ, social media links | ✅ admin-editable FAQ & links |
+| Open jobs / job applicants | ⏭ not added (job-fair specific) – can be added as a booth tab |
+| Zoom/YouTube for live | ➕ replaced by built-in stage: raise hand → mic, translation, seat map, attention checks |
+
 ## 4. Architecture
 ```
 Browser (React + Vite + Tailwind)

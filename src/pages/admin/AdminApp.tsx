@@ -14,6 +14,8 @@ import LeadsPage from './Leads';
 import ChatsPage from './Chats';
 import ReportsPage from './Reports';
 import SettingsPage from './Settings';
+import EngagementPage, { MeetingsAdmin } from './Engagement';
+import { Sparkles, CalendarClock } from 'lucide-react';
 import { backend } from '../../lib/backend';
 
 export default function AdminApp() {
@@ -31,6 +33,7 @@ export default function AdminApp() {
         ...(admin ? [{ to: '/admin/scenes', label: 'Scenes & touch points', icon: Film }, { to: '/admin/media', label: 'Media library', icon: Image }, { to: '/admin/booths', label: 'Booths', icon: Store }] : []),
         { to: '/admin/sessions', label: 'Sessions & live stage', icon: Mic2 },
         { to: '/admin/users', label: 'Users & access', icon: Users, badge: pending },
+        { to: '/admin/engagement', label: 'Quiz, feedback & meetings', icon: Sparkles },
         { to: '/admin/leads', label: 'Leads', icon: ShoppingBag },
         { to: '/admin/chats', label: 'Help desk & chats', icon: MessagesSquare },
         { to: '/admin/reports', label: 'Reports & tracking', icon: BarChart3 },
@@ -38,6 +41,7 @@ export default function AdminApp() {
       ]
     : [
         { to: '/admin/booth', label: 'My booth', icon: Store },
+        { to: '/admin/meetings', label: 'Meeting requests', icon: CalendarClock },
         { to: '/admin/leads', label: 'My leads', icon: ShoppingBag },
         { to: '/admin/chats', label: 'Visitor chats', icon: MessagesSquare },
       ];
@@ -97,10 +101,12 @@ export default function AdminApp() {
                 <Route path="live/:id" element={<LiveControl />} />
                 <Route path="users" element={<UsersPage />} />
                 <Route path="reports" element={<ReportsPage />} />
+                <Route path="engagement" element={<EngagementPage />} />
               </>
             ) : (
               <>
                 <Route index element={<Navigate to="booth" replace />} />
+                <Route path="meetings" element={<div><PageHeader title="Meeting requests" sub="Visitors who booked a time with your booth." /><div className="p-6"><MeetingsAdmin boothId={me?.boothId ?? '-'} /></div></div>} />
                 <Route path="booth" element={me?.boothId ? <BoothEditor boothId={me.boothId} /> : <div className="p-8">No booth assigned yet. Ask the organiser.</div>} />
               </>
             )}

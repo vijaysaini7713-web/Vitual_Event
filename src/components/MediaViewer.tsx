@@ -2,6 +2,7 @@ import { Download, ExternalLink } from 'lucide-react';
 import type { MediaItem } from '../lib/types';
 import { embedUrl, useResolvedUrl } from '../lib/hooks';
 import { Modal } from './ui';
+import { SaveButton } from '../pages/attendee/Hub';
 
 export function MediaViewer({ item, onClose }: { item: MediaItem | null; onClose: () => void }) {
   const url = useResolvedUrl(item?.url);
@@ -27,11 +28,12 @@ export function MediaViewer({ item, onClose }: { item: MediaItem | null; onClose
             </div>
           )}
         </div>
-        {(item.kind === 'pdf' || item.kind === 'image') && (
+        {(
           <div className="flex justify-end gap-2 border-t border-white/10 p-2">
-            <a href={url} download={item.name} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-sm text-white hover:bg-white/20">
+            <SaveButton mediaId={item.id} dark />
+            {(item.kind === 'pdf' || item.kind === 'image') && <a href={url} download={item.name} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-sm text-white hover:bg-white/20">
               <Download size={15} /> Download
-            </a>
+            </a>}
           </div>
         )}
       </div>

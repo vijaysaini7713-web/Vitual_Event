@@ -1,16 +1,22 @@
-import { Award, Bell, ChevronLeft, LayoutDashboard, LogOut, Radio, Trophy, User } from 'lucide-react';
+import { Award, Bell, CalendarDays, ChevronLeft, LayoutDashboard, LogOut, Radio, Sparkles, Store, Trophy, Users, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { backend } from '../../lib/backend';
 import { SceneCanvas } from '../../components/SceneCanvas';
 import { MediaViewer } from '../../components/MediaViewer';
 import { Chat } from '../../components/Chat';
-import { Drawer, Modal, cx, toast, Empty } from '../../components/ui';
+import { Avatar, Badge, Button, Drawer, Modal, cx, toast, Empty } from '../../components/ui';
+import { zoneIcon } from '../../lib/zone';
+import type { PresenceState, Session } from '../../lib/types';
 import { embedUrl, useApp, useCollection, useMediaMap, usePresence, useResolvedUrl } from '../../lib/hooks';
 import { track } from '../../lib/tracker';
 import type { HotspotAction, MediaItem } from '../../lib/types';
 import { fmtTime, isStaff } from '../../lib/util';
 import { AttentionOverlay, useRuntime } from './runtime';
 import { BoothPanel, LeaderboardPanel, LibraryPanel } from './Panels';
+import { HubPanel, HubRail, useMyCard, type HubSection } from './Hub';
+import { TableRoom, TablesPanel } from './Tables';
+import { LayoutGrid, Volume2, VolumeX } from 'lucide-react';
 
 function FullVideo({ url, onDone, label = 'Skip' }: { url: string; onDone: () => void; label?: string }) {
   const src = useResolvedUrl(url);
@@ -52,12 +58,45 @@ export default function EventApp() {
   const [board, setBoard] = useState(false);
   const [bell, setBell] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [agenda, setAgenda] = useState(false);
+  const [hub, setHub] = useState<HubSection | null>(null);
+  const [tablesOpen, setTablesOpen] = useState(false);
+  const [table, setTable] = useState<number | null>(null);
+  const [music, setMusic] = useState(false);
+  const musicRef = useRef<HTMLAudioElement>(null);
+  const [connections] = useCollection('connections');
+  const [meetings] = useCollection('meetings');
+  const [quizzes] = useCollection('quizzes');
+  const [quizResponses] = useCollection('quizResponses');
+  useMyCard();
+  useEffect(() => {
+    if (!me) return;
+    const since = new Date().toISOString();
+    const u1 = backend.subscribe('connections', (c) => {
+      if (c.kind !== 'upsert') return;
+      const x = c.item;
+      if (x.to === me.id && x.status === 'pending' && x.createdAt > since) toast(`🤝 ${x.fromContact.name} wants to exchange business cards`, 'info', { label: 'View', onClick: () => setHub('people') });
+      if (x.from === me.id && x.status === 'accepted') toast(`✅ ${x.toContact?.name ?? 'Your contact'} accepted your business card`, 'success');
+    });
+    const u2 = backend.subscribe('meetings', (c) => {
+      if (c.kind !== 'upsert') return;
+      const m = c.item;
+      if (m.requesterId === me.id && m.status === 'confirmed') toast(`📅 Your meeting on ${fmtTime(m.start)} is confirmed`, 'success', { label: 'Open', onClick: () => setHub('meetings') });
+      if (m.withUserId === me.id && m.status === 'requested' && m.createdAt > since) toast(`📅 ${m.requesterName} requested a meeting`, 'info', { label: 'View', onClick: () => setHub('meetings') });
+    });
+    const u3 = backend.subscribe('quizzes', (c) => {
+      if (c.kind === 'upsert' && c.item.status === 'open') toast(`📝 New ${c.item.kind}: ${c.item.title}`, 'info', { label: 'Take it', onClick: () => setHub('quiz') });
+    });
+    return () => { u1(); u2(); u3(); };
+  }, [me?.id]);
+  const [people, setPeople] = useState(false);
+  const [welcome, setWelcome] = useState(() => !sessionStorage.getItem('ve:welcomed'));
   const [seenNotices, setSeenNotices] = useState(() => Number(localStorage.getItem('ve:noticesSeen') || 0));
   const [intro, setIntro] = useState(() => !!settings?.introVideoUrl && !sessionStorage.getItem('ve:introSeen'));
   const [transition, setTransition] = useState<string | null>(null);
   const lastScene = useRef<{ id: string; at: number } | null>(null);
 
-  const { attention } = useRuntime({ location: scene?.id ?? 'lobby' });
+  const { attention } = useRuntime({ location: table ? `table:${table}` : scene?.id ?? 'lobby' });
 
   // track scene enter / leave (dwell time) + play transition video
   useEffect(() => {
@@ -110,6 +149,10 @@ export default function EventApp() {
         return setLibrary({ tag: a.tag, title: a.title });
       case 'leaderboard':
         return settings?.leaderboardEnabled ? setBoard(true) : undefined;
+      case 'hub':
+        return setHub(a.section);
+      case 'tables':
+        return setTablesOpen(true);
     }
   };
 
@@ -133,32 +176,73 @@ export default function EventApp() {
   if (!scene)
     return <div className="flex h-full items-center justify-center bg-neutral-950 text-white/60">{scenesLoading ? 'Loading venue…' : 'No scenes yet. Ask the admin to add one.'}</div>;
 
+  const here = presence.filter((p) => p.location === scene.id && p.userId !== me?.id);
+  const zoneCount = (id: string) => presence.filter((p) => p.location === id).length;
+  const ZoneIcon = zoneIcon(scene);
+  const closeWelcome = () => {
+    sessionStorage.setItem('ve:welcomed', '1');
+    setWelcome(false);
+  };
+
   return (
     <div className="relative h-full w-full overflow-hidden bg-black">
-      <SceneCanvas scene={scene} media={media} onAction={onAction} counts={counts} />
+      <div key={scene.id} className="h-full w-full animate-scenein">
+        <SceneCanvas scene={scene} media={media} onAction={onAction} counts={counts} />
+      </div>
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/55 to-transparent" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-black/60 to-transparent" />
 
       {/* top bar */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between p-3">
-        <div className="pointer-events-auto flex items-center gap-2">
-          <div className="flex items-center gap-2 rounded-xl bg-white/90 px-3 py-1.5 shadow backdrop-blur">
-            {logo && <img src={logo} alt="" className="h-7 w-auto" />}
-            <span className="hidden text-sm font-semibold text-neutral-800 sm:inline">{settings?.name}</span>
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3 sm:p-4">
+        <div className="pointer-events-auto flex min-w-0 items-center gap-2">
+          <div className="glass flex min-w-0 items-center gap-3 rounded-2xl px-3 py-2 text-white shadow-xl">
+            {logo ? <img src={logo} alt="" className="h-8 w-auto rounded bg-white/90 p-0.5" /> : (
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand"><Sparkles size={16} /></span>
+            )}
+            <div className="min-w-0 leading-tight">
+              <div className="truncate text-sm font-semibold">{settings?.name}</div>
+              <div className="flex items-center gap-1 text-[11px] text-white/60">
+                <ZoneIcon size={11} /> {scene.name}
+              </div>
+            </div>
           </div>
           {routeScene && routeScene !== settings?.startSceneId && (
-            <button onClick={() => nav(-1)} className="flex items-center gap-1 rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white shadow">
-              <ChevronLeft size={16} /> Back
+            <button onClick={() => nav(-1)} className="glass flex items-center gap-1 rounded-xl px-3 py-2.5 text-sm font-medium text-white shadow-xl hover:bg-white/20">
+              <ChevronLeft size={16} /> <span className="hidden sm:inline">Back</span>
             </button>
           )}
         </div>
-        <div className="pointer-events-auto flex items-center gap-2">
+        <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
           {liveSession && (
-            <button onClick={() => goStage(liveSession.id)} className="flex items-center gap-1.5 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white shadow-lg">
-              <Radio size={14} className="animate-pulse" /> LIVE: <span className="max-w-[160px] truncate font-medium">{liveSession.title}</span>
+            <button onClick={() => goStage(liveSession.id)} className="flex items-center gap-2 rounded-full bg-red-600 py-1.5 pl-2 pr-3 text-xs font-bold text-white shadow-[0_0_30px_rgba(220,38,38,.6)] hover:bg-red-500">
+              <span className="relative flex h-2.5 w-2.5"><span className="absolute h-full w-full animate-ping rounded-full bg-white" /><span className="relative h-2.5 w-2.5 rounded-full bg-white" /></span>
+              LIVE <span className="hidden max-w-[180px] truncate font-medium md:inline">{liveSession.title}</span>
             </button>
           )}
-          {settings?.leaderboardEnabled && (
-            <button onClick={() => setBoard(true)} className="rounded-full bg-white/90 p-2 shadow" title="Leaderboard">
-              <Trophy size={18} className="text-amber-500" />
+          <button onClick={() => setHub('agenda')} className="glass rounded-xl p-2.5 text-white shadow-xl hover:bg-white/20 sm:hidden" title="Menu">
+            <LayoutGrid size={18} />
+          </button>
+          {[
+            { icon: CalendarDays, title: 'Agenda', onClick: () => setHub('agenda') },
+            ...(settings?.leaderboardEnabled ? [{ icon: Trophy, title: 'Leaderboard', onClick: () => setBoard(true) }] : []),
+          ].map((b) => (
+            <button key={b.title} onClick={b.onClick} className="glass rounded-xl p-2.5 text-white shadow-xl hover:bg-white/20" title={b.title}>
+              <b.icon size={18} />
+            </button>
+          ))}
+          {settings?.bgMusicUrl && (
+            <button
+              onClick={() => {
+                const a = musicRef.current;
+                if (!a) return;
+                if (music) a.pause();
+                else a.play().catch(() => {});
+                setMusic(!music);
+              }}
+              className="glass rounded-xl p-2.5 text-white shadow-xl hover:bg-white/20"
+              title={music ? 'Mute music' : 'Play music'}
+            >
+              {music ? <Volume2 size={18} /> : <VolumeX size={18} />}
             </button>
           )}
           <button
@@ -168,33 +252,36 @@ export default function EventApp() {
               setSeenNotices(n);
               localStorage.setItem('ve:noticesSeen', String(n));
             }}
-            className="relative rounded-full bg-white/90 p-2 shadow"
+            className="glass relative rounded-xl p-2.5 text-white shadow-xl hover:bg-white/20"
             title="Announcements"
           >
-            <Bell size={18} className="text-neutral-700" />
-            {unread > 0 && <span className="absolute -right-1 -top-1 rounded-full bg-red-600 px-1.5 text-[10px] font-bold text-white">{unread}</span>}
+            <Bell size={18} />
+            {unread > 0 && <span className="absolute -right-1 -top-1 rounded-full bg-red-600 px-1.5 text-[10px] font-bold">{unread}</span>}
           </button>
           <div className="relative">
-            <button onClick={() => setMenu(!menu)} className="rounded-full bg-brand p-2 text-white shadow" title={me?.name}>
-              <User size={18} />
+            <button onClick={() => setMenu(!menu)} className="rounded-xl ring-2 ring-white/40 transition hover:ring-white" title={me?.name}>
+              <Avatar name={me?.name ?? '?'} id={me?.id ?? 'x'} size={38} />
             </button>
             {menu && (
-              <div className="absolute right-0 top-11 w-56 overflow-hidden rounded-xl bg-white text-sm shadow-xl" onMouseLeave={() => setMenu(false)}>
-                <div className="border-b px-3 py-2">
-                  <div className="font-semibold">{me?.name}</div>
-                  <div className="text-xs text-neutral-500">{me?.email}</div>
+              <div className="absolute right-0 top-12 w-64 animate-fadeup overflow-hidden rounded-2xl bg-white text-sm shadow-2xl" onMouseLeave={() => setMenu(false)}>
+                <div className="flex items-center gap-3 border-b bg-neutral-50 px-4 py-3">
+                  <Avatar name={me?.name ?? '?'} id={me?.id ?? 'x'} size={36} />
+                  <div className="min-w-0">
+                    <div className="truncate font-semibold">{me?.name}</div>
+                    <div className="truncate text-xs text-neutral-500">{me?.company || me?.email}</div>
+                  </div>
                 </div>
                 {sessions.filter((s) => s.status === 'ended').map((s) => (
-                  <button key={s.id} onClick={() => nav(`/certificate/${s.id}`)} className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-neutral-50">
-                    <Award size={15} /> Certificate: <span className="truncate">{s.title}</span>
+                  <button key={s.id} onClick={() => nav(`/certificate/${s.id}`)} className="flex w-full items-center gap-2 px-4 py-2.5 text-left hover:bg-neutral-50">
+                    <Award size={15} className="text-amber-500" /> <span className="truncate">Certificate · {s.title}</span>
                   </button>
                 ))}
                 {(isStaff(me?.role) || me?.role === 'exhibitor') && (
-                  <button onClick={() => nav('/admin')} className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-neutral-50">
+                  <button onClick={() => nav('/admin')} className="flex w-full items-center gap-2 px-4 py-2.5 text-left hover:bg-neutral-50">
                     <LayoutDashboard size={15} /> {me?.role === 'exhibitor' ? 'My booth dashboard' : 'Admin dashboard'}
                   </button>
                 )}
-                <button onClick={() => logout()} className="flex w-full items-center gap-2 px-3 py-2 text-left text-red-600 hover:bg-red-50">
+                <button onClick={() => logout()} className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-red-600 hover:bg-red-50">
                   <LogOut size={15} /> Logout
                 </button>
               </div>
@@ -203,21 +290,104 @@ export default function EventApp() {
         </div>
       </div>
 
-      {/* bottom nav */}
-      <div className="absolute inset-x-0 bottom-0 flex justify-center p-2">
-        <nav className="flex max-w-full gap-1 overflow-x-auto rounded-2xl bg-white/95 px-2 py-1.5 shadow-xl backdrop-blur scrollbar-thin">
-          {navScenes.map((s) => (
-            <button
-              key={s.id}
-              onClick={() => nav(`/event/${s.id}`)}
-              className={cx('whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-medium transition sm:text-sm', s.id === scene.id ? 'bg-brand text-white' : 'text-neutral-600 hover:bg-neutral-100')}
-            >
-              {s.navLabel || s.name}
-            </button>
-          ))}
+      {/* people in this zone */}
+      {here.length > 0 && (
+        <button onClick={() => setPeople(true)} className="glass absolute bottom-24 left-3 flex items-center gap-2 rounded-full py-1.5 pl-1.5 pr-3 text-xs text-white shadow-xl hover:bg-white/20 sm:bottom-5 sm:left-4">
+          <span className="flex -space-x-2">
+            {here.slice(0, 4).map((p) => (
+              <span key={p.userId} className="rounded-full ring-2 ring-black/40"><Avatar name={p.name} id={p.userId} size={26} /></span>
+            ))}
+          </span>
+          <Users size={13} /> {here.length} here
+        </button>
+      )}
+
+      {/* bottom dock */}
+      <div className="absolute inset-x-0 bottom-0 flex justify-center px-2 pb-3 sm:pb-4">
+        <nav className="glass flex max-w-full gap-1 overflow-x-auto rounded-2xl p-1.5 shadow-2xl scrollbar-none">
+          {navScenes.map((s) => {
+            const Icon = zoneIcon(s);
+            const active = s.id === scene.id;
+            const n = zoneCount(s.id);
+            return (
+              <button
+                key={s.id}
+                onClick={() => nav(`/event/${s.id}`)}
+                className={cx(
+                  'relative flex min-w-[64px] flex-col items-center gap-0.5 rounded-xl px-3 py-1.5 text-[11px] font-medium transition sm:min-w-[84px] sm:flex-row sm:gap-2 sm:text-sm',
+                  active ? 'bg-brand text-white shadow-lg shadow-brand/40' : 'text-white/75 hover:bg-white/10 hover:text-white',
+                )}
+              >
+                <Icon size={17} />
+                <span className="whitespace-nowrap">{s.navLabel || s.name}</span>
+                {n > 0 && !active && <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-emerald-400" />}
+              </button>
+            );
+          })}
         </nav>
       </div>
 
+      {/* welcome card */}
+      {welcome && !intro && (
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]">
+          <div className="glass w-full max-w-lg animate-fadeup rounded-3xl p-6 text-white shadow-2xl sm:p-8">
+            <button onClick={closeWelcome} className="float-right rounded-full p-1 text-white/60 hover:bg-white/10 hover:text-white"><X size={18} /></button>
+            <div className="text-xs font-semibold uppercase tracking-[0.3em] text-white/50">Welcome</div>
+            <h2 className="mt-2 font-display text-3xl sm:text-4xl">Namaste, {me?.name.split(' ')[0]} 👋</h2>
+            <p className="mt-2 text-white/70">{settings?.tagline}</p>
+            <div className="mt-6 grid gap-2 sm:grid-cols-3">
+              <button onClick={() => { closeWelcome(); liveSession ? goStage(liveSession.id) : nav('/event/auditorium'); }} className="flex flex-col items-start gap-2 rounded-2xl bg-white/10 p-3 text-left text-sm hover:bg-white/20">
+                <Radio size={18} className={liveSession ? 'text-red-400' : 'text-white/80'} />
+                <span className="font-semibold">{liveSession ? 'Join live now' : 'Auditorium'}</span>
+              </button>
+              <button onClick={() => { closeWelcome(); nav('/event/hall'); }} className="flex flex-col items-start gap-2 rounded-2xl bg-white/10 p-3 text-left text-sm hover:bg-white/20">
+                <Store size={18} /> <span className="font-semibold">Explore booths</span>
+              </button>
+              <button onClick={() => { closeWelcome(); setHub('agenda'); }} className="flex flex-col items-start gap-2 rounded-2xl bg-white/10 p-3 text-left text-sm hover:bg-white/20">
+                <CalendarDays size={18} /> <span className="font-semibold">See agenda</span>
+              </button>
+            </div>
+            <Button className="mt-5 w-full" size="lg" onClick={() => { closeWelcome(); if (settings?.bgMusicUrl) { setMusic(true); musicRef.current?.play().catch(() => {}); } }}>Start exploring</Button>
+          </div>
+        </div>
+      )}
+
+      <HubRail
+        onOpen={setHub}
+        badges={{
+          people: connections.filter((c) => c.to === me?.id && c.status === 'pending').length,
+          meetings: meetings.filter((m) => m.withUserId === me?.id && m.status === 'requested').length,
+          quiz: quizzes.filter((q) => q.status === 'open' && !quizResponses.some((r) => r.quizId === q.id && r.userId === me?.id)).length,
+        }}
+      />
+      <HubPanel
+        section={hub}
+        onSection={setHub}
+        onClose={() => setHub(null)}
+        onOpenMedia={(m) => { setViewer(m); track('open_media', { targetId: m.id }); }}
+        onOpenBooth={(id) => { setHub(null); setBooth(id); }}
+        onJoinSession={(id) => { setHub(null); goStage(id); }}
+        onHelpChat={() => { setHub(null); setChat('helpdesk'); }}
+      />
+      {tablesOpen && <TablesPanel onClose={() => setTablesOpen(false)} onJoin={(n) => { setTablesOpen(false); setTable(n); }} />}
+      {table && <TableRoom table={table} onLeave={() => setTable(null)} />}
+      {settings?.bgMusicUrl && <MusicTrack ref={musicRef} url={settings.bgMusicUrl} />}
+      <AgendaDrawer open={agenda} onClose={() => setAgenda(false)} sessions={sessions} presence={presence} onJoin={(id) => { setAgenda(false); goStage(id); }} />
+      <Drawer open={people} onClose={() => setPeople(false)} title={`In ${scene.name} now`}>
+        <ul className="divide-y">
+          {here.map((p) => (
+            <li key={p.userId} className="flex items-center gap-3 px-4 py-3">
+              <Avatar name={p.name} id={p.userId} size={34} />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-medium">{p.name}</div>
+                <div className="truncate text-xs text-neutral-500">{p.company}</div>
+              </div>
+              {p.role !== 'attendee' && <Badge color="purple">{p.role}</Badge>}
+            </li>
+          ))}
+        </ul>
+        <div className="p-4"><Button variant="outline" className="w-full" onClick={() => { setPeople(false); setChat('lounge'); }}><Users size={15} /> Say hi in group chat</Button></div>
+      </Drawer>
       {intro && settings?.introVideoUrl && (
         <FullVideo
           url={settings.introVideoUrl}
@@ -251,3 +421,38 @@ export default function EventApp() {
     </div>
   );
 }
+
+function AgendaDrawer({ open, onClose, sessions, presence, onJoin }: { open: boolean; onClose: () => void; sessions: Session[]; presence: PresenceState[]; onJoin: (id: string) => void }) {
+  const sorted = [...sessions].sort((a, b) => (a.status === 'live' ? -1 : b.status === 'live' ? 1 : (a.startsAt ?? '').localeCompare(b.startsAt ?? '')));
+  return (
+    <Drawer open={open} onClose={onClose} title={<span className="flex items-center gap-2"><CalendarDays size={18} /> Agenda</span>}>
+      {!sorted.length ? <Empty>No sessions yet.</Empty> : (
+        <ul className="space-y-3 p-4">
+          {sorted.map((s) => {
+            const n = presence.filter((p) => p.location === `stage:${s.id}`).length;
+            return (
+              <li key={s.id} className={cx('rounded-2xl border p-4', s.status === 'live' ? 'border-red-200 bg-red-50' : 'border-neutral-200')}>
+                <div className="flex items-center gap-2 text-xs">
+                  {s.status === 'live' ? <Badge color="red">● LIVE</Badge> : s.status === 'ended' ? <Badge>Ended</Badge> : <Badge color="blue">Upcoming</Badge>}
+                  {s.startsAt && <span className="text-neutral-500">{fmtTime(s.startsAt)}</span>}
+                  {n > 0 && <span className="text-neutral-500">· {n} watching</span>}
+                </div>
+                <div className="mt-2 font-semibold">{s.title}</div>
+                {s.description && <p className="mt-1 text-sm text-neutral-600">{s.description}</p>}
+                <Button size="sm" className="mt-3" variant={s.status === 'live' ? 'danger' : 'outline'} onClick={() => onJoin(s.id)}>
+                  {s.status === 'live' ? 'Join now' : s.status === 'ended' ? 'Watch / certificate' : 'Open stage'}
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Drawer>
+  );
+}
+
+import { forwardRef } from 'react';
+const MusicTrack = forwardRef<HTMLAudioElement, { url: string }>(function MusicTrack({ url }, ref) {
+  const src = useResolvedUrl(url);
+  return <audio ref={ref} src={src} loop preload="none" style={{ display: 'none' }} onPlay={(e) => ((e.target as HTMLAudioElement).volume = 0.35)} />;
+});

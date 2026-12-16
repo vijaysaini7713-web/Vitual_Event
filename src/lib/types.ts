@@ -47,6 +47,7 @@ export interface EventSettings {
   name: string;
   tagline: string;
   logoUrl?: string;
+  heroImageUrl?: string; // login page background
   brandColor: string; // hex
   startSceneId?: string;
   introVideoUrl?: string;
@@ -57,6 +58,86 @@ export interface EventSettings {
   translationLanguages: string[]; // BCP-47 short codes
   attention: AttentionSettings;
   certificate: CertificateSettings;
+  faqs?: { q: string; a: string }[];
+  socialLinks?: Partial<Record<'website' | 'facebook' | 'instagram' | 'linkedin' | 'youtube' | 'x', string>>;
+  bgMusicUrl?: string;
+  interestOptions?: string[];
+  loungeTables?: number; // networking tables in the lounge
+  tableSeats?: number;
+}
+
+/** Public business card / networking profile (visible to other attendees). */
+export interface Card {
+  id: string; // userId
+  name: string;
+  company?: string;
+  designation?: string;
+  city?: string;
+  bio?: string;
+  interests: string[];
+  lookingFor?: string;
+  linkedin?: string;
+  role: Role;
+  visible: boolean;
+  updatedAt: string;
+}
+
+export interface Connection {
+  id: string; // from_to
+  from: string;
+  to: string;
+  status: 'pending' | 'accepted' | 'declined';
+  note?: string;
+  fromContact: { name: string; email: string; phone?: string; company?: string };
+  toContact?: { name: string; email: string; phone?: string; company?: string };
+  createdAt: string;
+}
+
+export interface Meeting {
+  id: string;
+  requesterId: string;
+  requesterName: string;
+  boothId?: string;
+  withUserId?: string;
+  start: string; // ISO
+  minutes: number;
+  note?: string;
+  status: 'requested' | 'confirmed' | 'declined' | 'cancelled';
+  createdAt: string;
+}
+
+export interface SavedItem {
+  id: string; // userId_kind_targetId
+  userId: string;
+  kind: 'media' | 'session';
+  targetId: string;
+  createdAt: string;
+}
+
+export interface Quiz {
+  id: string;
+  title: string;
+  kind: 'quiz' | 'feedback';
+  sessionId?: string;
+  questions: { q: string; type: 'choice' | 'rating' | 'text'; options?: string[]; correct?: number }[];
+  status: 'draft' | 'open' | 'closed';
+  createdAt: string;
+}
+
+export interface QuizResponse {
+  id: string; // quizId_userId
+  quizId: string;
+  userId: string;
+  name: string;
+  answers: (number | string)[];
+  score?: number;
+  createdAt: string;
+}
+
+export interface PosterVote {
+  id: string; // mediaId_userId
+  mediaId: string;
+  userId: string;
 }
 
 export type MediaKind = 'image' | 'video' | 'pdf' | 'link' | 'other';
@@ -85,6 +166,8 @@ export type HotspotAction =
   | { type: 'chat'; room: 'lounge' | 'helpdesk' }
   | { type: 'library'; tag?: string; title?: string }
   | { type: 'leaderboard' }
+  | { type: 'hub'; section: 'agenda' | 'speakers' | 'people' | 'exhibitors' | 'briefcase' | 'meetings' | 'quiz' | 'posters' | 'help' | 'profile' }
+  | { type: 'tables' }
   | { type: 'none' };
 
 export interface Hotspot {
@@ -225,6 +308,12 @@ export type ActivityType =
   | 'hand_raise'
   | 'ping_sent'
   | 'ping_answered'
+  | 'quiz_submit'
+  | 'feedback_submit'
+  | 'poster_vote'
+  | 'connect'
+  | 'meeting_request'
+  | 'table_join'
   | 'went_away'
   | 'auto_logout';
 
@@ -288,6 +377,13 @@ export interface Collections {
   attendance: Attendance;
   notices: Notice;
   commands: Command;
+  cards: Card;
+  connections: Connection;
+  meetings: Meeting;
+  saved: SavedItem;
+  quizzes: Quiz;
+  quizResponses: QuizResponse;
+  posterVotes: PosterVote;
 }
 
 export type CollectionName = keyof Collections;

@@ -22,15 +22,22 @@ Deno.serve(async (req) => {
     if (!me || me.status !== 'approved') return json({ error: 'not approved' }, 403);
 
     const body = await req.json();
+    const key = Deno.env.get('LIVEKIT_API_KEY')!;
+    const secret = Deno.env.get('LIVEKIT_API_SECRET')!;
+
+    // Networking tables in the lounge: "table:<n>" – everyone at the table can talk
+    if (typeof body.sessionId === 'string' && body.sessionId.startsWith('table:')) {
+      const at = new AccessToken(key, secret, { identity: me.id, name: me.data.name ?? 'Guest', ttl: '3h' });
+      at.addGrant({ room: `table-${body.sessionId.slice(6)}`, roomJoin: true, canSubscribe: true, canPublish: true, canPublishData: true });
+      return json({ token: await at.toJwt() });
+    }
+
     const { data: sess } = await admin.from('ve_sessions').select('*').eq('id', body.sessionId).single();
     if (!sess) return json({ error: 'session not found' }, 404);
     const speakers: string[] = sess.data.speakerIds ?? [];
     const isStaff = ['superadmin', 'moderator'].includes(me.role);
     const isSpeaker = speakers.includes(me.id) || isStaff;
     const roomName = `session-${body.sessionId}`;
-
-    const key = Deno.env.get('LIVEKIT_API_KEY')!;
-    const secret = Deno.env.get('LIVEKIT_API_SECRET')!;
 
     if (body.action === 'token') {
       const at = new AccessToken(key, secret, {

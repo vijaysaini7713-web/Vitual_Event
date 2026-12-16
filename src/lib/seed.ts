@@ -1,86 +1,76 @@
 /**
  * Demo content so the platform is usable on first open.
- * Backgrounds are simple generated SVG rooms. Replace them from Admin → Scenes
- * with your real Blender renders (images or looping videos).
+ * Venue backgrounds are Blender (Cycles) renders in /public/demo/scenes. Screen corners and touch-point
+ * positions come from the same Blender cameras (sceneMeta.json), so screens line up exactly.
+ * Replace everything from Admin → Scenes / Media library with your own renders.
  */
-import type { Booth, EventSettings, MediaItem, Profile, Scene, Session } from './types';
+import type { Booth, Card, EventSettings, Hotspot, MediaItem, Profile, Quiz, Scene, ScreenSlot, Session } from './types';
+import META from './sceneMeta.json';
 
 type Put = (col: string, item: { id: string }) => void;
+type Meta = { screens: Record<string, number[][]>; anchors: Record<string, number[]>; areas: Record<string, { x: number; y: number; w: number; h: number }> };
+const M = META as Record<string, Meta>;
 
-const W = 1600;
-const H = 900;
+export const SEED_VERSION = 3;
+
 const enc = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
-type Quad = [number, number][]; // 4 points in px TL,TR,BR,BL
-
-function room(opts: {
-  wallA: string;
-  wallB: string;
-  accent: string;
-  title: string;
-  screens?: Quad[];
-  extra?: string;
-}) {
-  const vpX = W / 2;
-  const vpY = 430;
-  const floorLines = Array.from({ length: 17 }, (_, i) => {
-    const x = -800 + i * 200;
-    return `<line x1="${vpX}" y1="${vpY}" x2="${x}" y2="${H}" stroke="#ffffff22" stroke-width="2"/>`;
-  }).join('');
-  const hLines = [520, 580, 660, 760, 880]
-    .map((y) => `<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="#ffffff18" stroke-width="2"/>`)
-    .join('');
-  const lights = Array.from({ length: 9 }, (_, i) => {
-    const x = 160 + i * 160;
-    return `<ellipse cx="${x}" cy="60" rx="46" ry="10" fill="#fff8" filter="url(#glow)"/>`;
-  }).join('');
-  const screens = (opts.screens ?? [])
-    .map(
-      (q) =>
-        `<polygon points="${q.map((p) => p.join(',')).join(' ')}" fill="#111" stroke="${opts.accent}" stroke-width="8" stroke-linejoin="round"/>`,
-    )
-    .join('');
-  return enc(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
+function poster(title: string, sub: string, a: string, b: string, opts: { portrait?: boolean; kicker?: string } = {}) {
+  title = esc(title);
+  sub = esc(sub);
+  const [W, H] = opts.portrait ? [720, 1280] : [1280, 720];
+  const cx = W / 2;
+  const t = opts.portrait ? H * 0.46 : H * 0.48;
+  return enc(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}">
   <defs>
-    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${opts.wallA}"/><stop offset="1" stop-color="${opts.wallB}"/></linearGradient>
-    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2730"/><stop offset="1" stop-color="#0f0d12"/></linearGradient>
-    <radialGradient id="spot" cx=".5" cy=".3" r=".7"><stop offset="0" stop-color="#ffffff30"/><stop offset="1" stop-color="#00000000"/></radialGradient>
-    <filter id="glow"><feGaussianBlur stdDeviation="6"/></filter>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>
+    <radialGradient id="r" cx=".8" cy=".1" r=".9"><stop offset="0" stop-color="#ffffff" stop-opacity=".28"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></radialGradient>
+    <pattern id="p" width="36" height="36" patternUnits="userSpaceOnUse"><path d="M18 0 L36 18 L18 36 L0 18Z" fill="none" stroke="#ffffff" stroke-opacity=".07" stroke-width="1.5"/></pattern>
   </defs>
-  <rect width="${W}" height="${vpY + 60}" fill="url(#wall)"/>
-  <rect y="${vpY + 60}" width="${W}" height="${H - vpY - 60}" fill="url(#floor)"/>
-  ${floorLines}${hLines}
-  <rect width="${W}" height="120" fill="#00000055"/>${lights}
-  <rect x="0" y="${vpY + 52}" width="${W}" height="10" fill="${opts.accent}"/>
-  <rect width="${W}" height="${H}" fill="url(#spot)"/>
-  ${screens}
-  ${opts.extra ?? ''}
-  <text x="${W / 2}" y="${vpY + 120}" text-anchor="middle" font-family="Georgia, serif" font-size="30" letter-spacing="10" fill="#ffffff55">${opts.title}</text>
+  <rect width="${W}" height="${H}" fill="url(#g)"/><rect width="${W}" height="${H}" fill="url(#p)"/><rect width="${W}" height="${H}" fill="url(#r)"/>
+  <rect x="28" y="28" width="${W - 56}" height="${H - 56}" fill="none" stroke="#f5d08a" stroke-opacity=".55" stroke-width="2"/>
+  ${opts.kicker ? `<text x="${cx}" y="${t - (opts.portrait ? 170 : 120)}" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="${opts.portrait ? 30 : 26}" letter-spacing="8" fill="#f5d08a">${opts.kicker}</text>` : ''}
+  <text x="${cx}" y="${t}" text-anchor="middle" font-family="Georgia, serif" font-size="${opts.portrait ? 86 : 96}" fill="#fff">${title.split('|')[0]}</text>
+  ${title.includes('|') ? `<text x="${cx}" y="${t + (opts.portrait ? 100 : 105)}" text-anchor="middle" font-family="Georgia, serif" font-size="${opts.portrait ? 86 : 96}" fill="#fff">${title.split('|')[1]}</text>` : ''}
+  <line x1="${cx - 70}" x2="${cx + 70}" y1="${t + (title.includes('|') ? 160 : 55)}" y2="${t + (title.includes('|') ? 160 : 55)}" stroke="#f5d08a" stroke-width="3"/>
+  <text x="${cx}" y="${t + (title.includes('|') ? 215 : 110)}" text-anchor="middle" font-family="Arial, sans-serif" font-size="${opts.portrait ? 30 : 34}" letter-spacing="6" fill="#ffffffd0">${sub}</text>
 </svg>`);
 }
 
-function poster(title: string, sub: string, a: string, b: string) {
-  return enc(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">
-  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>
-  <rect width="1280" height="720" fill="url(#g)"/>
-  <circle cx="1100" cy="120" r="260" fill="#ffffff14"/><circle cx="160" cy="640" r="200" fill="#ffffff10"/>
-  <text x="640" y="330" text-anchor="middle" font-family="Georgia, serif" font-size="92" fill="#fff">${title}</text>
-  <text x="640" y="420" text-anchor="middle" font-family="Arial, sans-serif" font-size="38" letter-spacing="6" fill="#ffffffcc">${sub}</text>
+function research(title: string, author: string, hue: number) {
+  title = esc(title);
+  author = esc(author);
+  const c1 = `hsl(${hue} 55% 22%)`;
+  const c2 = `hsl(${hue} 60% 40%)`;
+  return enc(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1200">
+  <rect width="900" height="1200" fill="#fbfaf7"/><rect width="900" height="230" fill="${c1}"/>
+  <text x="60" y="110" font-family="Georgia, serif" font-size="48" fill="#fff">${title}</text>
+  <text x="60" y="170" font-family="Arial" font-size="24" fill="#ffffffcc">${author}</text>
+  ${[0, 1, 2].map((i) => `<rect x="60" y="${280 + i * 300}" width="370" height="250" rx="10" fill="${c2}" opacity="${0.15 + i * 0.1}"/>
+  ${Array.from({ length: 7 }, (_, j) => `<rect x="470" y="${290 + i * 300 + j * 32}" width="${330 - (j % 3) * 60}" height="12" rx="6" fill="#d6d3cd"/>`).join('')}`).join('')}
+  <rect x="60" y="1150" width="780" height="4" fill="${c1}"/>
 </svg>`);
 }
 
-const area = (x: number, y: number, w: number, h: number) => ({ x: x + w / 2, y: y + h / 2, w, h });
-const pct = (q: Quad) => q.map(([x, y]) => ({ x: (x / W) * 100, y: (y / H) * 100 })) as Scene['slots'][0]['corners'];
+const corners = (scene: string, label: string) => M[scene].screens[label].map(([x, y]) => ({ x, y })) as ScreenSlot['corners'];
+const at = (scene: string, key: string) => {
+  const [x, y] = M[scene].anchors[key];
+  return { x: Math.min(90, Math.max(10, x)), y: Math.min(92, Math.max(8, y)) };
+};
+const areaOf = (scene: string, key: string) => M[scene].areas[key];
 
 export function seedDemo(put: Put) {
   const t = new Date().toISOString();
+  const inHours = (h: number) => new Date(Date.now() + h * 3600_000).toISOString();
 
   const settings: EventSettings = {
     id: 'main',
-    name: 'Expo Virtual 2026',
-    tagline: 'A celebration of crafts, ideas and people',
+    name: 'Craft Expo Virtual 2026',
+    tagline: 'India’s handloom & handicraft clusters – live, interactive, from anywhere',
     brandColor: '#be185d',
     startSceneId: 'lobby',
+    heroImageUrl: '/demo/scenes/lobby.jpg',
     requireApproval: false,
     allowSelfRegister: true,
     privacyNotice:
@@ -94,167 +84,122 @@ export function seedDemo(put: Put) {
       title: 'Certificate of Participation',
       body: 'This is to certify that {name} attended "{session}" at {event} for {minutes} minutes.',
     },
+    faqs: [
+      { q: 'How do I connect with exhibitors?', a: 'Open the Exhibition Zone, click a booth and use “Chat”, “Book meeting” or the purchase enquiry form. You can also search booths in the Exhibitor finder.' },
+      { q: 'How do I ask the speaker a question by voice?', a: 'In a live session press “Raise hand”. When the speaker allows you, press “Speak now” (or hold the Space bar) and talk.' },
+      { q: 'Can I listen in Hindi?', a: 'Yes. On the live stage choose your language at the top. Subtitles appear in that language, and you can turn on the AI voice.' },
+      { q: 'Why do I get “Are you still listening?” pop-ups?', a: 'They confirm attendance for certificates. Just click “Yes, I’m here”.' },
+      { q: 'How do I get my certificate?', a: 'After a session ends, open your profile menu (top right) → Certificate.' },
+    ],
+    socialLinks: { website: 'https://example.com', instagram: 'https://instagram.com', linkedin: 'https://linkedin.com', youtube: 'https://youtube.com' },
+    interestOptions: ['Handloom', 'Silk', 'Cotton', 'Exports', 'Retail', 'E-commerce', 'Design', 'Sustainability', 'Women entrepreneurs', 'Government schemes', 'Wholesale', 'Home décor'],
+    loungeTables: 8,
+    tableSeats: 6,
   };
   put('settings', settings);
 
   // ---------- media ----------
   const media: MediaItem[] = [
-    { id: 'm_welcome', name: 'Welcome poster', kind: 'image', url: poster('Expo Virtual 2026', '16 – 18 DECEMBER', '#831843', '#be185d'), tags: ['lobby'], createdAt: t },
     { id: 'm_promo', name: 'Promo loop (video)', kind: 'video', url: '/demo/promo.mp4', tags: ['video', 'lobby'], createdAt: t },
-    { id: 'm_sponsor', name: 'Sponsor poster', kind: 'image', url: poster('Your Sponsor', 'PLATINUM PARTNER', '#1e3a8a', '#0ea5e9'), tags: ['sponsor'], createdAt: t },
-    { id: 'm_keynote', name: 'Keynote poster', kind: 'image', url: poster('Keynote 11:00 AM', 'MAIN AUDITORIUM', '#14532d', '#16a34a'), tags: ['auditorium'], createdAt: t },
+    { id: 'm_welcome', name: 'Welcome poster', kind: 'image', url: poster('Craft Expo|Virtual 2026', '16 – 18 DECEMBER', '#4c0519', '#be185d', { kicker: 'WELCOME TO' }), tags: ['lobby'], createdAt: t },
+    { id: 'm_totem_l', name: 'Totem – Welcome', kind: 'image', url: poster('Welcome', 'EXPLORE 60+ CLUSTERS', '#4c0519', '#9f1239', { portrait: true, kicker: 'CRAFT EXPO' }), tags: ['lobby'], createdAt: t },
+    { id: 'm_totem_r', name: 'Totem – Keynote', kind: 'image', url: poster('Keynote|11:00 AM', 'MAIN AUDITORIUM', '#052e16', '#15803d', { portrait: true, kicker: 'TODAY' }), tags: ['lobby'], createdAt: t },
+    { id: 'm_sponsor', name: 'Sponsor poster', kind: 'image', url: poster('Your Sponsor', 'PLATINUM PARTNER', '#0c1e4a', '#0369a1', { kicker: 'POWERED BY' }), tags: ['sponsor'], createdAt: t },
+    { id: 'm_keynote', name: 'Keynote stage poster', kind: 'image', url: poster('The Future of|Indian Handloom', 'KEYNOTE · DR. RAHUL SHARMA', '#1c0a12', '#7f1d3a', { kicker: 'LIVE NOW' }), tags: ['auditorium'], createdAt: t },
+    { id: 'm_lounge', name: 'Lounge screen', kind: 'image', url: poster('Meet. Talk.|Collaborate.', 'NETWORKING TABLES OPEN', '#1e3b32', '#0f766e', { kicker: 'NETWORKING LOUNGE' }), tags: ['lounge'], createdAt: t },
+    { id: 'm_help', name: 'Help desk screen', kind: 'image', url: poster('How can we help?', 'CHAT WITH OUR TEAM 24×7', '#3b0764', '#be185d', { kicker: 'HELP DESK' }), tags: ['helpdesk'], createdAt: t },
+    { id: 'm_kiosk_b', name: 'Kiosk – Brochures', kind: 'image', url: poster('Brochures', 'DOWNLOAD & SAVE', '#2e1065', '#6d28d9'), tags: ['resource'], createdAt: t },
+    { id: 'm_kiosk_v', name: 'Kiosk – Videos', kind: 'image', url: poster('Video Library', 'WATCH ON DEMAND', '#0c1e4a', '#4338ca'), tags: ['resource'], createdAt: t },
     { id: 'm_b1', name: 'Banarasi Handloom – brochure', kind: 'pdf', url: '/demo/brochure-banarasi.pdf', tags: ['brochure'], createdAt: t },
     { id: 'm_b2', name: 'Chanderi Cluster – brochure', kind: 'pdf', url: '/demo/brochure-chanderi.pdf', tags: ['brochure'], createdAt: t },
-    { id: 'm_booth1', name: 'Banarasi booth poster', kind: 'image', url: poster('Banarasi Handloom', 'VARANASI · UTTAR PRADESH', '#7f1d1d', '#dc2626'), tags: ['booth'], createdAt: t },
-    { id: 'm_booth2', name: 'Chanderi booth poster', kind: 'image', url: poster('Chanderi Cluster', 'MADHYA PRADESH', '#78350f', '#d97706'), tags: ['booth'], createdAt: t },
-    { id: 'm_booth3', name: 'Kota Doria booth poster', kind: 'image', url: poster('Kota Doria', 'RAJASTHAN', '#164e63', '#0891b2'), tags: ['booth'], createdAt: t },
-    { id: 'm_booth4', name: 'Self Help Group poster', kind: 'image', url: poster('Samarth SHG', 'WOMEN ARTISANS', '#4c1d95', '#7c3aed'), tags: ['booth'], createdAt: t },
+    { id: 'm_booth1', name: 'Banarasi booth screen', kind: 'image', url: poster('Banarasi Handloom', 'VARANASI · UTTAR PRADESH', '#4c0519', '#be185d'), tags: ['booth'], createdAt: t },
+    { id: 'm_booth2', name: 'Chanderi booth screen', kind: 'image', url: poster('Chanderi Cluster', 'MADHYA PRADESH', '#78350f', '#d97706'), tags: ['booth'], createdAt: t },
+    { id: 'm_booth3', name: 'Kota Doria booth screen', kind: 'image', url: poster('Kota Doria', 'RAJASTHAN', '#164e63', '#0891b2'), tags: ['booth'], createdAt: t },
+    { id: 'm_booth4', name: 'Samarth SHG booth screen', kind: 'image', url: poster('Samarth SHG', 'WOMEN ARTISANS', '#3b0764', '#7c3aed'), tags: ['booth'], createdAt: t },
+    { id: 'm_p1', name: 'E-poster: Natural dyes in Bagru prints', kind: 'image', url: research('Natural Dyes in Bagru', 'A. Mehta · NIFT Jaipur', 20), tags: ['poster'], createdAt: t },
+    { id: 'm_p2', name: 'E-poster: Digital markets for weavers', kind: 'image', url: research('Digital Markets for Weavers', 'R. Iyer · IIM Bangalore', 200), tags: ['poster'], createdAt: t },
+    { id: 'm_p3', name: 'E-poster: GI tags & artisan income', kind: 'image', url: research('GI Tags & Artisan Income', 'S. Khan · JNU', 330), tags: ['poster'], createdAt: t },
+    { id: 'm_p4', name: 'E-poster: Solar looms in Assam', kind: 'image', url: research('Solar Looms in Assam', 'P. Bora · IIT Guwahati', 120), tags: ['poster'], createdAt: t },
   ];
   media.forEach((m) => put('media', m));
 
-  // ---------- scenes ----------
-  const lobbyCenter: Quad = [[560, 190], [1040, 190], [1040, 460], [560, 460]];
-  const lobbyLeft: Quad = [[150, 170], [430, 205], [430, 440], [150, 470]];
-  const lobbyRight: Quad = [[1170, 205], [1450, 170], [1450, 470], [1170, 440]];
-  const arch = (x: number, label: string) =>
-    `<path d="M${x - 90} 492 L${x - 90} 330 A90 90 0 0 1 ${x + 90} 330 L${x + 90} 492 Z" fill="#ffffff10" stroke="#ffffff55" stroke-width="6"/>
-     <text x="${x}" y="315" text-anchor="middle" font-family="Arial" font-size="22" fill="#fff">${label}</text>`;
+  // ---------- scenes (Blender renders + projected screens/anchors) ----------
+  const bg = (n: string) => `/demo/scenes/${n}.jpg`;
+  const pill = (id: string, label: string, p: { x: number; y: number }, action: Hotspot['action'], style: Hotspot['style'] = 'pill'): Hotspot => ({ id, label, ...p, style, action });
+  const areaHs = (id: string, label: string, a: { x: number; y: number; w: number; h: number }, action: Hotspot['action']): Hotspot => ({ id, label, ...a, style: 'area', action });
 
   const scenes: Scene[] = [
     {
-      id: 'lobby',
-      name: 'Lobby',
-      inNav: true,
-      navOrder: 1,
-      backgroundKind: 'image',
-      backgroundUrl: room({ wallA: '#5b1530', wallB: '#2a0a17', accent: '#f472b6', title: 'LOBBY', screens: [lobbyCenter, lobbyLeft, lobbyRight] }),
+      id: 'lobby', name: 'Lobby', inNav: true, navOrder: 1, backgroundKind: 'image', backgroundUrl: bg('lobby'),
       hotspots: [
-        { id: 'h1', label: 'Auditorium', x: 50, y: 62, style: 'pill', action: { type: 'scene', sceneId: 'auditorium' } },
-        { id: 'h2', label: 'Exhibition Zone', x: 20, y: 66, style: 'pill', action: { type: 'scene', sceneId: 'hall' } },
-        { id: 'h3', label: 'Networking Lounge', x: 80, y: 66, style: 'pill', action: { type: 'scene', sceneId: 'lounge' } },
-        { id: 'h4', label: 'Resource Center', x: 33, y: 82, style: 'pulse', action: { type: 'scene', sceneId: 'resource' } },
-        { id: 'h5', label: 'Help Desk', x: 67, y: 82, style: 'pulse', action: { type: 'scene', sceneId: 'helpdesk' } },
-        { id: 'h6', label: 'Leaderboard', x: 50, y: 92, style: 'pulse', action: { type: 'leaderboard' } },
+        pill('h_aud', 'Auditorium', at('lobby', 'auditorium'), { type: 'scene', sceneId: 'auditorium' }),
+        pill('h_hall', 'Exhibition Zone', at('lobby', 'hall'), { type: 'scene', sceneId: 'hall' }),
+        pill('h_lounge', 'Networking Lounge', at('lobby', 'lounge'), { type: 'scene', sceneId: 'lounge' }),
+        pill('h_help', 'Help Desk', at('lobby', 'helpdesk'), { type: 'scene', sceneId: 'helpdesk' }, 'pulse'),
+        pill('h_res', 'Resource Center', at('lobby', 'resource'), { type: 'scene', sceneId: 'resource' }, 'pulse'),
+        pill('h_lb', 'Leaderboard', at('lobby', 'leaderboard'), { type: 'leaderboard' }, 'pulse'),
       ],
       slots: [
-        { id: 's1', label: 'Main LED wall', corners: pct(lobbyCenter), mediaId: 'm_promo', fit: 'cover' },
-        { id: 's2', label: 'Left screen', corners: pct(lobbyLeft), mediaId: 'm_welcome', fit: 'cover' },
-        { id: 's3', label: 'Right screen', corners: pct(lobbyRight), mediaId: 'm_sponsor', fit: 'cover', clickAction: { type: 'media', mediaId: 'm_sponsor' } },
+        { id: 's_main', label: 'Main LED wall', corners: corners('lobby', 'Main LED wall'), mediaId: 'm_promo', fit: 'cover' },
+        { id: 's_tl', label: 'Left totem', corners: corners('lobby', 'Left totem'), mediaId: 'm_totem_l', fit: 'cover' },
+        { id: 's_tr', label: 'Right totem', corners: corners('lobby', 'Right totem'), mediaId: 'm_totem_r', fit: 'cover', clickAction: { type: 'stage' } },
       ],
     },
     {
-      id: 'auditorium',
-      name: 'Auditorium',
-      inNav: true,
-      navOrder: 2,
-      backgroundKind: 'image',
-      backgroundUrl: room({
-        wallA: '#3b0d1d',
-        wallB: '#1b060e',
-        accent: '#fbbf24',
-        title: 'AUDITORIUM',
-        screens: [[[420, 150], [1180, 150], [1180, 450], [420, 450]]],
-        extra: Array.from({ length: 5 }, (_, r) =>
-          Array.from({ length: 12 }, (_, c) => {
-            const y = 600 + r * 60;
-            const spread = 0.6 + r * 0.12;
-            const x = W / 2 + (c - 5.5) * 105 * spread;
-            return `<rect x="${x - 26}" y="${y}" width="52" height="34" rx="8" fill="#14532d" stroke="#ffffff33"/>`;
-          }).join(''),
-        ).join(''),
-      }),
+      id: 'auditorium', name: 'Auditorium', inNav: true, navOrder: 2, backgroundKind: 'image', backgroundUrl: bg('auditorium'),
       hotspots: [
-        { id: 'a1', label: 'Join Live Session', x: 50, y: 33, w: 47.5, h: 33, style: 'area', action: { type: 'stage' } },
-        { id: 'a2', label: 'Join Live Session', x: 50, y: 56, style: 'pill', action: { type: 'stage' } },
-      ],
-      slots: [{ id: 'as1', label: 'Stage screen', corners: pct([[420, 150], [1180, 150], [1180, 450], [420, 450]]), mediaId: 'm_keynote', fit: 'cover' }],
-    },
-    {
-      id: 'hall',
-      name: 'Exhibition Zone',
-      inNav: true,
-      navOrder: 3,
-      backgroundKind: 'image',
-      backgroundUrl: room({
-        wallA: '#f5e6d3',
-        wallB: '#c9a27e',
-        accent: '#9f1239',
-        title: 'EXHIBITION ZONE',
-        extra: [160, 520, 880, 1240]
-          .map(
-            (x) =>
-              `<rect x="${x}" y="300" width="200" height="300" fill="#fff" stroke="#9f1239" stroke-width="6"/>
-               <rect x="${x + 20}" y="320" width="160" height="120" fill="#111"/>
-               <rect x="${x - 20}" y="600" width="240" height="60" fill="#9f1239"/>`,
-          )
-          .join(''),
-      }),
-      hotspots: [
-        { id: 'b1', label: 'Banarasi Handloom', ...area(10, 33, 12.5, 40), style: 'area', action: { type: 'booth', boothId: 'booth_banarasi' } },
-        { id: 'b2', label: 'Chanderi Cluster', ...area(32.5, 33, 12.5, 40), style: 'area', action: { type: 'booth', boothId: 'booth_chanderi' } },
-        { id: 'b3', label: 'Kota Doria', ...area(55, 33, 12.5, 40), style: 'area', action: { type: 'booth', boothId: 'booth_kota' } },
-        { id: 'b4', label: 'Samarth SHG', ...area(77.5, 33, 12.5, 40), style: 'area', action: { type: 'booth', boothId: 'booth_shg' } },
+        areaHs('a_screen', 'Join Live Session', areaOf('auditorium', 'screen'), { type: 'stage' }),
+        pill('a_join', 'Join Live Session', at('auditorium', 'stage'), { type: 'stage' }),
+        pill('a_agenda', 'Agenda', { x: 50, y: 84 }, { type: 'hub', section: 'agenda' }, 'pulse'),
       ],
       slots: [
-        { id: 'hs1', label: 'Booth 1 screen', corners: pct([[180, 320], [340, 320], [340, 440], [180, 440]]), mediaId: 'm_booth1', fit: 'cover' },
-        { id: 'hs2', label: 'Booth 2 screen', corners: pct([[540, 320], [700, 320], [700, 440], [540, 440]]), mediaId: 'm_booth2', fit: 'cover' },
-        { id: 'hs3', label: 'Booth 3 screen', corners: pct([[900, 320], [1060, 320], [1060, 440], [900, 440]]), mediaId: 'm_booth3', fit: 'cover' },
-        { id: 'hs4', label: 'Booth 4 screen', corners: pct([[1260, 320], [1420, 320], [1420, 440], [1260, 440]]), mediaId: 'm_booth4', fit: 'cover' },
+        { id: 'as1', label: 'Stage screen', corners: corners('auditorium', 'Stage screen'), mediaId: 'm_keynote', fit: 'cover' },
+        { id: 'as2', label: 'Left screen', corners: corners('auditorium', 'Left screen'), mediaId: 'm_sponsor', fit: 'cover' },
+        { id: 'as3', label: 'Right screen', corners: corners('auditorium', 'Right screen'), mediaId: 'm_promo', fit: 'cover' },
       ],
     },
     {
-      id: 'lounge',
-      name: 'Networking Lounge',
-      inNav: true,
-      navOrder: 4,
-      backgroundKind: 'image',
-      backgroundUrl: room({
-        wallA: '#14532d',
-        wallB: '#052e16',
-        accent: '#facc15',
-        title: 'NETWORKING LOUNGE',
-        extra: [300, 700, 1100]
-          .map((x) => `<rect x="${x}" y="560" width="220" height="70" rx="30" fill="#9f1239"/><circle cx="${x + 110}" cy="700" r="50" fill="#fde68a55"/>`)
-          .join(''),
-      }),
-      hotspots: [{ id: 'l1', label: 'Group Chat', x: 50, y: 55, style: 'pill', action: { type: 'chat', room: 'lounge' } }],
-      slots: [],
-    },
-    {
-      id: 'resource',
-      name: 'Resource Center',
-      inNav: true,
-      navOrder: 5,
-      backgroundKind: 'image',
-      backgroundUrl: room({
-        wallA: '#1e1b4b',
-        wallB: '#0b0a24',
-        accent: '#a78bfa',
-        title: 'RESOURCE CENTER',
-        extra: `${arch(500, 'BROCHURES')}${arch(1100, 'VIDEO LIBRARY')}`,
-      }),
+      id: 'hall', name: 'Exhibition Zone', inNav: true, navOrder: 3, backgroundKind: 'image', backgroundUrl: bg('hall'),
       hotspots: [
-        { id: 'r1', label: 'Company Brochures', x: 31, y: 45, style: 'pill', action: { type: 'library', tag: 'brochure', title: 'Company Brochures' } },
-        { id: 'r2', label: 'Video Library', x: 69, y: 45, style: 'pill', action: { type: 'library', tag: 'video', title: 'Video Library' } },
+        areaHs('b1', 'Banarasi Handloom', areaOf('hall', 'booth1'), { type: 'booth', boothId: 'booth_banarasi' }),
+        areaHs('b2', 'Chanderi Cluster', areaOf('hall', 'booth2'), { type: 'booth', boothId: 'booth_chanderi' }),
+        areaHs('b3', 'Kota Doria', areaOf('hall', 'booth3'), { type: 'booth', boothId: 'booth_kota' }),
+        areaHs('b4', 'Samarth SHG', areaOf('hall', 'booth4'), { type: 'booth', boothId: 'booth_shg' }),
+        pill('b_find', 'Find exhibitors', { x: 50, y: 80 }, { type: 'hub', section: 'exhibitors' }),
       ],
-      slots: [],
+      slots: [1, 2, 3, 4].map((i) => ({ id: `hs${i}`, label: `Booth ${i} screen`, corners: corners('hall', `Booth ${i} screen`), mediaId: `m_booth${i}`, fit: 'cover' as const })),
     },
     {
-      id: 'helpdesk',
-      name: 'Help Desk',
-      inNav: true,
-      navOrder: 6,
-      backgroundKind: 'image',
-      backgroundUrl: room({
-        wallA: '#f1e4d4',
-        wallB: '#cfb89c',
-        accent: '#be185d',
-        title: 'INFORMATION',
-        extra: `<path d="M420 520 Q800 440 1180 520 L1180 640 Q800 560 420 640 Z" fill="#b08a5c" stroke="#7c5a32" stroke-width="6"/>
-                <text x="800" y="580" text-anchor="middle" font-family="Arial" font-weight="bold" font-size="40" fill="#fff">INFORMATION</text>`,
-      }),
-      hotspots: [{ id: 'd1', label: 'Chat with Help Desk', x: 50, y: 46, style: 'pill', action: { type: 'chat', room: 'helpdesk' } }],
-      slots: [],
+      id: 'lounge', name: 'Networking Lounge', inNav: true, navOrder: 4, backgroundKind: 'image', backgroundUrl: bg('lounge'),
+      hotspots: [
+        pill('l_tables', 'Networking Tables', { x: 50, y: 72 }, { type: 'tables' }),
+        pill('l_chat', 'Group Chat', at('lounge', 'chat'), { type: 'chat', room: 'lounge' }, 'pulse'),
+        pill('l_ai', 'AI Matchmaking', { x: 22, y: 62 }, { type: 'hub', section: 'people' }, 'pulse'),
+        pill('l_cards', 'Business Cards', { x: 78, y: 62 }, { type: 'hub', section: 'people' }, 'pulse'),
+      ],
+      slots: [{ id: 'ls1', label: 'Lounge screen', corners: corners('lounge', 'Lounge screen'), mediaId: 'm_lounge', fit: 'cover' }],
+    },
+    {
+      id: 'resource', name: 'Resource Center', inNav: true, navOrder: 5, backgroundKind: 'image', backgroundUrl: bg('resource'),
+      hotspots: [
+        pill('r_b', 'Company Brochures', at('resource', 'brochures'), { type: 'library', tag: 'brochure', title: 'Company Brochures' }),
+        pill('r_v', 'Video Library', at('resource', 'videos'), { type: 'library', tag: 'video', title: 'Video Library' }),
+        pill('r_p', 'E-Poster Gallery', { x: 50, y: 74 }, { type: 'hub', section: 'posters' }, 'pulse'),
+        pill('r_bc', 'My Briefcase', { x: 50, y: 86 }, { type: 'hub', section: 'briefcase' }, 'pulse'),
+      ],
+      slots: [
+        { id: 'rs1', label: 'Brochures kiosk', corners: corners('resource', 'Brochures kiosk'), mediaId: 'm_kiosk_b', fit: 'cover', clickAction: { type: 'library', tag: 'brochure', title: 'Company Brochures' } },
+        { id: 'rs2', label: 'Video kiosk', corners: corners('resource', 'Video kiosk'), mediaId: 'm_kiosk_v', fit: 'cover', clickAction: { type: 'library', tag: 'video', title: 'Video Library' } },
+      ],
+    },
+    {
+      id: 'helpdesk', name: 'Help Desk', inNav: true, navOrder: 6, backgroundKind: 'image', backgroundUrl: bg('helpdesk'),
+      hotspots: [
+        pill('d1', 'Chat with Help Desk', at('helpdesk', 'desk'), { type: 'chat', room: 'helpdesk' }),
+        pill('d2', 'FAQs', { x: 30, y: 72 }, { type: 'hub', section: 'help' }, 'pulse'),
+        pill('d3', 'Feedback & Quiz', { x: 70, y: 72 }, { type: 'hub', section: 'quiz' }, 'pulse'),
+      ],
+      slots: [{ id: 'ds1', label: 'Help desk screen', corners: corners('helpdesk', 'Help desk screen'), mediaId: 'm_help', fit: 'cover' }],
     },
   ];
   scenes.forEach((s) => put('scenes', s));
@@ -262,20 +207,17 @@ export function seedDemo(put: Put) {
   // ---------- booths ----------
   const booths: Booth[] = [
     {
-      id: 'booth_banarasi',
-      name: 'Banarasi Handloom Cluster',
-      tagline: 'Varanasi, Uttar Pradesh',
-      description: 'Pure silk Banarasi sarees with zari work, handwoven by master weavers. Wholesale & custom orders.',
-      brochureIds: ['m_b1'],
-      videoIds: ['m_promo'],
+      id: 'booth_banarasi', name: 'Banarasi Handloom Cluster', tagline: 'Varanasi, Uttar Pradesh',
+      description: 'Pure silk Banarasi sarees with zari work, handwoven by master weavers. Wholesale & custom orders, GI-tagged.',
+      brochureIds: ['m_b1'], videoIds: ['m_promo'],
       products: [
-        { id: 'p1', name: 'Katan Silk Saree', price: '₹ 18,500', imageUrl: media[6].url, description: 'Handwoven, real zari' },
-        { id: 'p2', name: 'Organza Dupatta', price: '₹ 4,200', imageUrl: media[6].url },
+        { id: 'p1', name: 'Katan Silk Saree', price: '₹ 18,500', imageUrl: media[12].url, description: 'Handwoven, real zari' },
+        { id: 'p2', name: 'Organza Dupatta', price: '₹ 4,200', imageUrl: media[12].url, description: 'Lightweight, festive' },
       ],
     },
-    { id: 'booth_chanderi', name: 'Chanderi Handloom Cluster', tagline: 'Madhya Pradesh', description: 'Lightweight Chanderi cotton-silk.', brochureIds: ['m_b2'], videoIds: [], products: [] },
-    { id: 'booth_kota', name: 'Kota Doria Cluster', tagline: 'Rajasthan', description: 'Fine chequered weave from Kaithoon.', brochureIds: [], videoIds: [], products: [] },
-    { id: 'booth_shg', name: 'Samarth Self Help Group', tagline: 'Women artisans', description: 'Embroidery and home textiles.', brochureIds: [], videoIds: [], products: [] },
+    { id: 'booth_chanderi', name: 'Chanderi Handloom Cluster', tagline: 'Madhya Pradesh', description: 'Lightweight Chanderi cotton-silk with traditional butis.', brochureIds: ['m_b2'], videoIds: [], products: [{ id: 'p3', name: 'Chanderi Saree', price: '₹ 6,800', imageUrl: media[13].url }] },
+    { id: 'booth_kota', name: 'Kota Doria Cluster', tagline: 'Rajasthan', description: 'Fine chequered khat weave from Kaithoon.', brochureIds: [], videoIds: [], products: [] },
+    { id: 'booth_shg', name: 'Samarth Self Help Group', tagline: 'Women artisans', description: 'Embroidery, home textiles and gifting by 120 women artisans.', brochureIds: [], videoIds: [], products: [] },
   ];
   booths.forEach((b) => put('booths', b));
 
@@ -284,28 +226,49 @@ export function seedDemo(put: Put) {
     { id: 'u_admin', name: 'Super Admin', email: 'admin@demo.com', role: 'superadmin', status: 'approved', createdAt: t, company: 'Organiser' },
     { id: 'u_mod', name: 'Meera (Moderator)', email: 'moderator@demo.com', role: 'moderator', status: 'approved', createdAt: t, company: 'Organiser' },
     { id: 'u_speaker', name: 'Dr. Rahul Sharma', email: 'speaker@demo.com', role: 'speaker', status: 'approved', createdAt: t, company: 'Textile Ministry', designation: 'Keynote Speaker' },
+    { id: 'u_speaker2', name: 'Anita Desai', email: 'anita@demo.com', role: 'speaker', status: 'approved', createdAt: t, company: 'Craft Council', designation: 'Director' },
     { id: 'u_exhibitor', name: 'Ravi (Banarasi Booth)', email: 'exhibitor@demo.com', role: 'exhibitor', status: 'approved', boothId: 'booth_banarasi', createdAt: t, company: 'Banarasi Handloom' },
-    { id: 'u_a1', name: 'Priya Verma', email: 'priya@demo.com', role: 'attendee', status: 'approved', createdAt: t, company: 'Fab Retail', city: 'Jaipur' },
-    { id: 'u_a2', name: 'Amit Patel', email: 'amit@demo.com', role: 'attendee', status: 'approved', createdAt: t, company: 'Patel Exports', city: 'Surat' },
-    { id: 'u_a3', name: 'Sana Khan', email: 'sana@demo.com', role: 'attendee', status: 'approved', createdAt: t, company: 'Design Studio', city: 'Delhi' },
+    { id: 'u_a1', name: 'Priya Verma', email: 'priya@demo.com', role: 'attendee', status: 'approved', createdAt: t, company: 'Fab Retail', city: 'Jaipur', designation: 'Buyer' },
+    { id: 'u_a2', name: 'Amit Patel', email: 'amit@demo.com', role: 'attendee', status: 'approved', createdAt: t, company: 'Patel Exports', city: 'Surat', designation: 'Founder' },
+    { id: 'u_a3', name: 'Sana Khan', email: 'sana@demo.com', role: 'attendee', status: 'approved', createdAt: t, company: 'Design Studio', city: 'Delhi', designation: 'Designer' },
     { id: 'u_a4', name: 'Neha Gupta', email: 'neha@demo.com', role: 'attendee', status: 'pending', createdAt: t, company: 'Boutique', city: 'Indore' },
   ];
   people.forEach((p) => put('profiles', p));
 
+  const card = (p: Profile, interests: string[], extra: Partial<Card> = {}): Card => ({
+    id: p.id, name: p.name, company: p.company, designation: p.designation, city: p.city, interests, role: p.role, visible: true, updatedAt: t, ...extra,
+  });
+  [
+    card(people[2], ['Handloom', 'Government schemes', 'Exports'], { bio: 'Joint Secretary (Textiles). 20 years in handloom policy and cluster development.' }),
+    card(people[3], ['Design', 'Sustainability', 'Women entrepreneurs'], { bio: 'Director, Craft Council. Works with 300+ artisan groups on design and market access.' }),
+    card(people[4], ['Silk', 'Wholesale', 'Exports'], { bio: 'Third-generation Banarasi weaver family business.', lookingFor: 'retail buyers, exporters' }),
+    card(people[5], ['Retail', 'Silk', 'E-commerce'], { lookingFor: 'silk suppliers, wholesale sarees' }),
+    card(people[6], ['Exports', 'Cotton', 'Wholesale'], { lookingFor: 'cotton weavers, export partners' }),
+    card(people[7], ['Design', 'Sustainability', 'Home décor'], { lookingFor: 'natural dye artisans, collaborations' }),
+  ].forEach((c) => put('cards', c));
+
   // ---------- sessions ----------
   const sessions: Session[] = [
-    {
-      id: 'sess_keynote',
-      title: 'Keynote: The Future of Indian Handloom',
-      description: 'Opening keynote followed by audience Q&A.',
-      status: 'scheduled',
-      streamMode: 'livekit',
-      speakerIds: ['u_speaker'],
-      seatRows: 8,
-      seatCols: 14,
-      sourceLanguage: 'en',
-      startsAt: t,
-    },
+    { id: 'sess_keynote', title: 'Keynote: The Future of Indian Handloom', description: 'Opening keynote followed by audience Q&A.', status: 'scheduled', streamMode: 'livekit', speakerIds: ['u_speaker'], seatRows: 8, seatCols: 14, sourceLanguage: 'en', startsAt: inHours(0.25) },
+    { id: 'sess_panel', title: 'Panel: Taking Crafts Online', description: 'E-commerce, Instagram and export marketplaces for artisan clusters.', status: 'scheduled', streamMode: 'livekit', speakerIds: ['u_speaker2', 'u_speaker'], seatRows: 6, seatCols: 12, sourceLanguage: 'en', startsAt: inHours(3) },
+    { id: 'sess_design', title: 'Workshop: Natural Dyes & Sustainable Design', description: 'Hands-on session with designers and dyers.', status: 'scheduled', streamMode: 'livekit', speakerIds: ['u_speaker2'], seatRows: 6, seatCols: 10, sourceLanguage: 'hi', startsAt: inHours(26) },
   ];
   sessions.forEach((s) => put('sessions', s));
+
+  // ---------- quiz & feedback ----------
+  const quizzes: Quiz[] = [
+    {
+      id: 'quiz_craft', title: 'Craft Quiz – know your weaves!', kind: 'quiz', status: 'open', createdAt: t,
+      questions: [
+        { q: 'Banarasi sarees come from which city?', type: 'choice', options: ['Varanasi', 'Kanchipuram', 'Surat'], correct: 0 },
+        { q: 'Chanderi weaving belongs to which state?', type: 'choice', options: ['Rajasthan', 'Madhya Pradesh', 'Odisha'], correct: 1 },
+        { q: 'Kota Doria is known for its…', type: 'choice', options: ['Chequered “khat” weave', 'Ikat dyeing', 'Block printing'], correct: 0 },
+      ],
+    },
+    {
+      id: 'fb_event', title: 'How is the virtual expo?', kind: 'feedback', status: 'open', createdAt: t,
+      questions: [{ q: 'Overall experience', type: 'rating' }, { q: 'Ease of finding exhibitors', type: 'rating' }, { q: 'What should we improve?', type: 'text' }],
+    },
+  ];
+  quizzes.forEach((q) => put('quizzes', q));
 }

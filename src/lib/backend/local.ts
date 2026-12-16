@@ -7,7 +7,7 @@ import { get as idbGet, set as idbSet } from 'idb-keyval';
 import type { Backend, LeaderRow, PresenceHandle, SignUpInput } from './types';
 import type { Change, CollectionName, Collections, LiveMessage, PresenceState, Profile } from '../types';
 import { computeLeaderboard, nowIso, uid } from '../util';
-import { seedDemo } from '../seed';
+import { seedDemo, SEED_VERSION } from '../seed';
 
 type Store = Record<string, Record<string, unknown>>;
 const KEY = (c: string) => `ve:${c}`;
@@ -84,6 +84,13 @@ window.addEventListener('beforeunload', () => {
 const objectUrls = new Map<string, string>();
 
 function ensureSeed() {
+  if (localStorage.getItem('ve:seedVersion') !== String(SEED_VERSION)) {
+    // new demo content version – start fresh so everyone sees the new venue
+    Object.keys(localStorage).filter((k) => k.startsWith('ve:')).forEach((k) => localStorage.removeItem(k));
+    Object.keys(cache).forEach((k) => delete cache[k]);
+    sessionStorage.removeItem(TAB_USER);
+    localStorage.setItem('ve:seedVersion', String(SEED_VERSION));
+  }
   if (!localStorage.getItem(KEY('settings'))) {
     const put = (col: string, item: { id: string }) => {
       load(col)[item.id] = item;
@@ -269,7 +276,7 @@ export function createLocalBackend(): Backend {
 
 export function resetDemo() {
   Object.keys(localStorage)
-    .filter((k) => k.startsWith('ve:'))
+    .filter((k) => k.startsWith('ve:') && k !== 've:seedVersion')
     .forEach((k) => localStorage.removeItem(k));
   sessionStorage.removeItem(TAB_USER);
 }

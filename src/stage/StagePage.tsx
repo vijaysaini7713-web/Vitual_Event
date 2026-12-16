@@ -10,7 +10,7 @@ import type { Attendance, Command, PresenceState, Session } from '../lib/types';
 import { isStaff, LANGS, nowIso, SPEECH_LOCALE, uid } from '../lib/util';
 import { Chat } from '../components/Chat';
 import { SeatMap } from '../components/SeatMap';
-import { Badge, Button, cx, Tabs, toast } from '../components/ui';
+import { Avatar, Badge, Button, cx, Tabs, toast } from '../components/ui';
 import { AttentionOverlay, useRuntime } from '../pages/attendee/runtime';
 import { useLiveKit } from './useLiveKit';
 import { HandQueue, PollsPanel, QAPanel, seatLabel, VideoTile } from './parts';
@@ -49,6 +49,7 @@ function Stage({ session }: { session: Session }) {
     [stageStates, session.speakerIds],
   );
   const mine = audience.find((s) => s.userId === me.id);
+  const speakersHere = stageStates.filter((s) => session.speakerIds.includes(s.userId));
 
   const [hand, setHand] = useState(false);
   const [micGranted, setMicGranted] = useState(false);
@@ -292,7 +293,7 @@ function Stage({ session }: { session: Session }) {
   return (
     <div className="flex h-full flex-col bg-neutral-950 text-white">
       {/* header */}
-      <header className="flex flex-wrap items-center gap-2 border-b border-white/10 px-3 py-2">
+      <header className="relative z-10 flex flex-wrap items-center gap-2 border-b border-white/10 bg-neutral-950/80 px-3 py-2 backdrop-blur">
         <button onClick={() => nav(isStaff(me.role) && !session.speakerIds.includes(me.id) ? '/admin/sessions' : '/event/auditorium')} className="rounded-lg p-1.5 hover:bg-white/10" title="Leave">
           <ArrowLeft size={18} />
         </button>
@@ -324,10 +325,12 @@ function Stage({ session }: { session: Session }) {
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {/* main stage */}
         <main className="relative flex min-h-[40vh] flex-1 items-center justify-center overflow-hidden p-3">
+          <img src="/demo/scenes/auditorium.jpg" alt="" className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-40 blur-md" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-neutral-950/40 via-neutral-950/60 to-neutral-950" />
           {waiting ? (
-            <div className="max-w-md text-center">
-              <div className="mb-2 text-sm uppercase tracking-widest text-white/40">Starting soon</div>
-              <h2 className="text-2xl font-semibold">{session.title}</h2>
+            <div className="relative max-w-lg animate-fadeup text-center">
+              <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.25em] text-white/70">Starting soon</span>
+              <h2 className="font-display text-4xl">{session.title}</h2>
               {session.description && <p className="mt-2 text-white/60">{session.description}</p>}
               <p className="mt-6 text-sm text-white/50">Stay on this page – it switches to live automatically. Pick your seat and send questions in advance.</p>
             </div>
@@ -340,24 +343,38 @@ function Stage({ session }: { session: Session }) {
               ))}
             </div>
           ) : (
-            <div className="max-w-lg text-center">
-              <div className="mx-auto mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-white/10">
-                <Mic size={36} className={cx(lk.speaking.length ? 'animate-pulse text-emerald-400' : 'text-white/60')} />
+            <div className="relative flex max-w-2xl animate-fadeup flex-col items-center text-center">
+              <div className="flex flex-wrap justify-center gap-6">
+                {(speakersHere.length ? speakersHere : [{ userId: 'none', name: 'Speaker', company: 'joining soon' } as PresenceState]).map((sp) => {
+                  const on = lk.speaking.includes(sp.userId) || (sp.userId === me.id && talking);
+                  return (
+                    <div key={sp.userId} className="flex flex-col items-center">
+                      <div className={cx('relative rounded-full p-1.5 transition', on ? 'bg-gradient-to-tr from-brand to-amber-400 shadow-[0_0_60px_rgba(225,29,116,.55)]' : 'bg-white/10')}>
+                        <div className="rounded-full ring-4 ring-neutral-950"><Avatar name={sp.name} id={sp.userId} size={112} /></div>
+                        {live && <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold">LIVE</span>}
+                      </div>
+                      <div className="mt-4 text-lg font-semibold">{sp.name}</div>
+                      <div className="text-sm text-white/50">{sp.company}</div>
+                      <div className="mt-3 flex h-6 items-end gap-1">
+                        {[0, 1, 2, 3, 4].map((i) => (
+                          <span key={i} className={cx('w-1.5 origin-bottom rounded-full bg-white/80', on ? 'animate-eq' : 'h-1.5 opacity-40')} style={on ? { height: 24, animationDelay: `${i * 0.12}s` } : undefined} />
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-              {lk.status === 'unavailable' ? (
-                <>
-                  <div className="font-semibold">Live audio/video server not connected</div>
-                  <p className="mt-1 text-sm text-white/50">
-                    Demo mode: hands, seats, pings, Q&A, polls, captions and translation all work across tabs. Add LiveKit (see README) for real audio/video – no Zoom link needed.
-                  </p>
-                </>
-              ) : lk.status === 'connecting' ? (
-                <div className="text-white/60">Connecting to live stage…</div>
-              ) : lk.status === 'error' ? (
-                <div className="text-red-300">Could not connect: {lk.error}</div>
-              ) : (
-                <div className="text-white/60">{isHost ? 'Turn on your camera, share your screen, or just speak.' : 'Audio stage – listening to the speaker.'}</div>
-              )}
+              <div className="mt-6 max-w-md text-sm text-white/50">
+                {lk.status === 'unavailable'
+                  ? 'Demo mode: hands, seats, pings, Q&A, polls, captions and translation work across tabs. Connect LiveKit for real audio/video – no Zoom link needed.'
+                  : lk.status === 'connecting'
+                    ? 'Connecting to the live stage…'
+                    : lk.status === 'error'
+                      ? `Could not connect: ${lk.error}`
+                      : isHost
+                        ? 'Turn on your camera, share your screen, or just speak.'
+                        : 'Audio stage – you are listening live.'}
+              </div>
             </div>
           )}
 

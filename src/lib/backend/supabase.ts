@@ -24,6 +24,13 @@ const TABLE: Record<CollectionName, string> = {
   attendance: 've_attendance',
   notices: 've_notices',
   commands: 've_commands',
+  cards: 've_cards',
+  connections: 've_connections',
+  meetings: 've_meetings',
+  saved: 've_saved',
+  quizzes: 've_quizzes',
+  quizResponses: 've_quiz_responses',
+  posterVotes: 've_poster_votes',
 };
 const APPEND_ONLY = new Set<CollectionName>(['events', 'chat', 'leads', 'commands']);
 

@@ -10,6 +10,7 @@ export function kindFromFile(f: File): MediaKind {
   if (f.type.startsWith('image/')) return 'image';
   if (f.type.startsWith('video/')) return 'video';
   if (f.type === 'application/pdf') return 'pdf';
+  if (f.type.startsWith('audio/')) return 'other';
   return 'other';
 }
 
@@ -106,7 +107,7 @@ export function MediaPicker({
               ref={fileRef}
               type="file"
               hidden
-              accept={kinds?.map((k) => (k === 'image' ? 'image/*' : k === 'video' ? 'video/*' : k === 'pdf' ? 'application/pdf' : '*/*')).join(',')}
+              accept={kinds?.map((k) => (k === 'image' ? 'image/*' : k === 'video' ? 'video/*' : k === 'pdf' ? 'application/pdf' : 'audio/*,*/*')).join(',')}
               onChange={async (e) => {
                 if (!e.target.files?.length) return;
                 setBusy(true);

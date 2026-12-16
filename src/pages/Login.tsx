@@ -5,6 +5,7 @@ import { useApp, useResolvedUrl } from '../lib/hooks';
 import type { Profile } from '../lib/types';
 import { track, setTrackerUser } from '../lib/tracker';
 import { Badge, Button, Field, inputCls, Tabs, toast } from '../components/ui';
+import { Captions, Hand, Languages, Mic2, Sparkles, Store } from 'lucide-react';
 
 const roleColor = { superadmin: 'red', moderator: 'purple', speaker: 'blue', exhibitor: 'yellow', attendee: 'green' } as const;
 
@@ -17,6 +18,7 @@ export default function Login() {
   const [consent, setConsent] = useState(false);
   const [demo, setDemo] = useState<Profile[]>([]);
   const logo = useResolvedUrl(settings?.logoUrl);
+  const hero = useResolvedUrl(settings?.heroImageUrl || '/demo/scenes/lobby.jpg');
 
   useEffect(() => {
     backend.demoAccounts?.().then(setDemo);
@@ -48,24 +50,48 @@ export default function Login() {
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
 
   return (
-    <div className="flex min-h-full flex-col bg-gradient-to-br from-neutral-950 via-neutral-900 to-brand-dark lg:flex-row">
-      <div className="flex flex-1 flex-col justify-center p-8 text-white lg:p-16">
-        {logo && <img src={logo} alt="" className="mb-6 h-14 w-auto self-start rounded bg-white p-1" />}
-        <div className="mb-3 text-xs font-semibold uppercase tracking-[0.3em] text-white/50">Virtual Event</div>
-        <h1 className="mb-3 text-4xl font-bold lg:text-6xl">{settings?.name ?? 'Virtual Event'}</h1>
-        <p className="max-w-xl text-lg text-white/70">{settings?.tagline}</p>
+    <div className="relative flex min-h-full flex-col overflow-hidden bg-neutral-950 lg:flex-row">
+      {hero && <img src={hero} alt="" className="absolute inset-0 h-full w-full scale-105 object-cover" />}
+      <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/65 to-black/30" />
+      <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
+      <div className="relative flex flex-1 animate-fadeup flex-col justify-center p-8 text-white lg:p-16">
+        <div className="mb-8 flex items-center gap-3">
+          {logo ? <img src={logo} alt="" className="h-12 w-auto rounded-lg bg-white p-1" /> : <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-brand shadow-lg shadow-brand/40"><Sparkles size={22} /></span>}
+          <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.25em] text-white/80 backdrop-blur">Virtual Event</span>
+        </div>
+        <h1 className="max-w-3xl font-display text-5xl leading-[1.05] text-shadow lg:text-7xl">{settings?.name ?? 'Virtual Event'}</h1>
+        <p className="mt-4 max-w-xl text-lg text-white/75 lg:text-xl">{settings?.tagline}</p>
+        <div className="mt-8 flex max-w-2xl flex-wrap gap-2">
+          {[
+            [Store, '3D expo & booths'],
+            [Mic2, 'Live stage – no Zoom'],
+            [Hand, 'Raise hand & speak'],
+            [Languages, 'Live translation'],
+            [Captions, 'Live captions'],
+          ].map(([Icon, label]) => {
+            const I = Icon as typeof Store;
+            return (
+              <span key={label as string} className="flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-sm text-white/85 backdrop-blur">
+                <I size={14} /> {label as string}
+              </span>
+            );
+          })}
+        </div>
         {backend.mode === 'demo' && (
-          <div className="mt-10 max-w-xl rounded-2xl border border-white/10 bg-white/5 p-4">
-            <div className="mb-1 text-sm font-semibold">Demo mode – quick login</div>
-            <p className="mb-3 text-xs text-white/60">
-              Data stays in this browser. Open more tabs and log in as different people (admin, speaker, attendees) to test live presence, raise-hand, pings and the seat map.
+          <div className="glass mt-10 max-w-2xl rounded-3xl p-5">
+            <div className="flex items-center justify-between">
+              <div className="text-sm font-semibold">Try the demo – one click login</div>
+              <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-bold text-black">DEMO</span>
+            </div>
+            <p className="mb-4 mt-1 text-xs text-white/60">
+              Open several tabs in this browser and log in as different people (admin, speaker, attendees) to see presence, raise-hand, pings and the seat map live.
             </p>
             <div className="grid gap-2 sm:grid-cols-2">
               {demo.map((p) => (
                 <button
                   key={p.id}
                   onClick={async () => done(await backend.demoLogin!(p.id))}
-                  className="flex items-center justify-between gap-2 rounded-lg bg-white/10 px-3 py-2 text-left text-sm hover:bg-white/20"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-left text-sm transition hover:border-white/40 hover:bg-white/15"
                 >
                   <span className="truncate">{p.name}</span>
                   <Badge color={roleColor[p.role]}>{p.status === 'pending' ? 'pending' : p.role}</Badge>
@@ -75,14 +101,18 @@ export default function Login() {
           </div>
         )}
       </div>
-      <div className="flex items-center justify-center p-6 lg:w-[480px]">
+      <div className="relative flex items-center justify-center p-6 lg:w-[500px] lg:pr-12">
         <form
-          className="w-full max-w-md space-y-3 rounded-2xl bg-white p-6 shadow-2xl"
+          className="w-full max-w-md animate-fadeup space-y-3 rounded-3xl bg-white/95 p-7 shadow-2xl backdrop-blur-xl"
           onSubmit={(e) => {
             e.preventDefault();
             submit();
           }}
         >
+          <div className="mb-1">
+            <div className="font-display text-2xl">{tab === 'in' ? 'Welcome back' : 'Register for the event'}</div>
+            <div className="text-sm text-neutral-500">{tab === 'in' ? 'Sign in to enter the venue' : 'Takes less than a minute'}</div>
+          </div>
           <Tabs
             value={tab}
             onChange={setTab}

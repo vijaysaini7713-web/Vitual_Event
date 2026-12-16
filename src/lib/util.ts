@@ -109,6 +109,30 @@ export const POINTS: Partial<Record<ActivityEvent['type'], number>> = {
   poll_vote: 3,
   chat: 1,
   ping_answered: 1,
+  quiz_submit: 5,
+  feedback_submit: 5,
+  poster_vote: 2,
+  connect: 3,
+  meeting_request: 5,
+  table_join: 3,
+};
+
+export const POINT_LABELS: Record<string, string> = {
+  scene_enter: 'Visit a new zone',
+  open_booth: 'Visit a booth',
+  open_media: 'Open a brochure or video',
+  lead_submit: 'Send a purchase enquiry',
+  stage_join: 'Join a live session',
+  question: 'Ask a question',
+  poll_vote: 'Vote in a poll',
+  quiz_submit: 'Take a quiz (+1 per correct answer)',
+  feedback_submit: 'Give feedback',
+  poster_vote: 'Vote for an e-poster',
+  connect: 'Exchange a business card',
+  meeting_request: 'Book a meeting',
+  table_join: 'Join a networking table',
+  chat: 'Chat message',
+  ping_answered: 'Answer an attendance check',
 };
 
 /** Points: repeated scene/booth/media visits only count once per target. */
@@ -118,12 +142,12 @@ export function computeLeaderboard(events: ActivityEvent[], profiles: Profile[])
   for (const e of events) {
     const p = POINTS[e.type];
     if (!p) continue;
-    if (['scene_enter', 'open_booth', 'open_media', 'stage_join'].includes(e.type)) {
+    if (['scene_enter', 'open_booth', 'open_media', 'stage_join', 'quiz_submit', 'feedback_submit', 'poster_vote', 'table_join'].includes(e.type)) {
       const k = `${e.userId}|${e.type}|${e.sceneId ?? ''}|${e.targetId ?? ''}`;
       if (seen.has(k)) continue;
       seen.add(k);
     }
-    pts.set(e.userId, (pts.get(e.userId) ?? 0) + p);
+    pts.set(e.userId, (pts.get(e.userId) ?? 0) + p + (e.type === 'quiz_submit' ? Number(e.meta?.score ?? 0) : 0));
   }
   const byId = new Map(profiles.map((p) => [p.id, p]));
   return [...pts.entries()]

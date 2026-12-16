@@ -7,6 +7,8 @@ import { track } from '../../lib/tracker';
 import type { Booth, MediaItem } from '../../lib/types';
 import { nowIso, uid } from '../../lib/util';
 import { Chat } from '../../components/Chat';
+import { BookMeeting } from './Hub';
+import { POINT_LABELS, POINTS } from '../../lib/util';
 import { Avatar, Button, cx, Empty, Field, inputCls, Modal, Tabs, toast } from '../../components/ui';
 
 function Thumb({ item }: { item: MediaItem }) {
@@ -53,7 +55,7 @@ export function LibraryPanel({ tag, title, onClose, onOpen }: { tag?: string; ti
 export function BoothPanel({ booth, onClose, onOpen }: { booth: Booth; onClose: () => void; onOpen: (m: MediaItem) => void }) {
   const { me } = useApp();
   const [media] = useCollection('media');
-  const [tab, setTab] = useState<'about' | 'brochures' | 'videos' | 'products' | 'lead' | 'chat'>('about');
+  const [tab, setTab] = useState<'about' | 'brochures' | 'videos' | 'products' | 'lead' | 'chat' | 'meet'>('about');
   const logo = useResolvedUrl(booth.logoUrl);
   const byId = new Map(media.map((m) => [m.id, m]));
   const brochures = booth.brochureIds.map((i) => byId.get(i)).filter(Boolean) as MediaItem[];
@@ -80,6 +82,7 @@ export function BoothPanel({ booth, onClose, onOpen }: { booth: Booth; onClose: 
     { id: 'products' as const, label: `Products (${booth.products.length})` },
     { id: 'lead' as const, label: 'Enquire' },
     { id: 'chat' as const, label: 'Chat' },
+    { id: 'meet' as const, label: 'Book meeting' },
   ].filter((t) => !(t.id === 'brochures' && !brochures.length) && !(t.id === 'videos' && !videos.length) && !(t.id === 'products' && !booth.products.length));
 
   return (
@@ -152,6 +155,7 @@ export function BoothPanel({ booth, onClose, onOpen }: { booth: Booth; onClose: 
           </div>
         </form>
       )}
+      {tab === 'meet' && <BookMeeting booth={booth} onDone={() => setTab('about')} />}
       {tab === 'chat' && me && (
         <div className="h-[55vh]">
           <Chat room={`booth:${booth.id}:${me.id}`} emptyText="Ask the exhibitor anything – a representative will reply here." />
@@ -192,6 +196,14 @@ export function LeaderboardPanel({ onClose }: { onClose: () => void }) {
             You are <b>#{myRank + 1}</b> with <b>{rows[myRank].points}</b> points
           </div>
         )}
+        <details className="mb-3 rounded-xl border px-3 py-2 text-sm">
+          <summary className="cursor-pointer font-medium">How to earn points</summary>
+          <ul className="mt-2 space-y-1 text-xs text-neutral-600">
+            {Object.entries(POINT_LABELS).filter(([k]) => POINTS[k as keyof typeof POINTS]).map(([k, label]) => (
+              <li key={k} className="flex justify-between"><span>{label}</span><b>+{POINTS[k as keyof typeof POINTS]}</b></li>
+            ))}
+          </ul>
+        </details>
         {!rows ? <Empty>Loading…</Empty> : !rows.length ? <Empty>No points yet – start exploring!</Empty> : (
           <ol className="divide-y">
             {rows.slice(0, 20).map((r, i) => (

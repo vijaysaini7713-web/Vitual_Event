@@ -85,6 +85,8 @@ export function ActionEditor({ value, onChange }: { value: HotspotAction; onChan
     { id: 'chat', label: 'Open chat' },
     { id: 'link', label: 'Open external link' },
     { id: 'leaderboard', label: 'Show leaderboard' },
+    { id: 'tables', label: 'Networking tables (lounge)' },
+    { id: 'hub', label: 'Open a hub panel (agenda, attendees, quiz…)' },
     { id: 'none', label: 'Nothing (decoration)' },
   ];
   const setType = (t: HotspotAction['type']) => {
@@ -97,6 +99,8 @@ export function ActionEditor({ value, onChange }: { value: HotspotAction; onChan
       chat: { type: 'chat', room: 'lounge' },
       link: { type: 'link', url: 'https://' },
       leaderboard: { type: 'leaderboard' },
+      tables: { type: 'tables' },
+      hub: { type: 'hub', section: 'agenda' },
       none: { type: 'none' },
     };
     onChange(defaults[t]);
@@ -137,6 +141,11 @@ export function ActionEditor({ value, onChange }: { value: HotspotAction; onChan
         <select className={inputCls} value={value.room} onChange={(e) => onChange({ type: 'chat', room: e.target.value as 'lounge' | 'helpdesk' })}>
           <option value="lounge">Networking lounge (group chat)</option>
           <option value="helpdesk">Help desk (private with organisers)</option>
+        </select>
+      )}
+      {value.type === 'hub' && (
+        <select className={inputCls} value={value.section} onChange={(e) => onChange({ type: 'hub', section: e.target.value as never })}>
+          {['agenda', 'speakers', 'people', 'exhibitors', 'briefcase', 'meetings', 'quiz', 'posters', 'help', 'profile'].map((x) => <option key={x} value={x}>{x}</option>)}
         </select>
       )}
       {value.type === 'link' && <input className={inputCls} value={value.url} onChange={(e) => onChange({ type: 'link', url: e.target.value })} />}
