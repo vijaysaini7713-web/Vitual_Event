@@ -7,6 +7,7 @@
 import type { Booth, Card, EventSettings, Hotspot, MediaItem, Profile, Quiz, Scene, ScreenSlot, Session } from './types';
 import META from './sceneMeta.json';
 import { HALL_BG } from './hall';
+import { BOOTH_SCENES, venueScenes } from './venue';
 
 type Put = (col: string, item: { id: string }) => void;
 type Meta = { screens: Record<string, number[][]>; anchors: Record<string, number[]>; areas: Record<string, { x: number; y: number; w: number; h: number }> };
@@ -106,8 +107,8 @@ export function seedDemo(put: Put) {
     name: 'Craft Expo Virtual 2026',
     tagline: 'India’s handloom & handicraft clusters – live, interactive, from anywhere',
     brandColor: '#be185d',
-    startSceneId: 'lobby',
-    heroImageUrl: '/demo/craft/loom.jpg',
+    startSceneId: 'entrance',
+    heroImageUrl: '/demo/venue/entrance.jpg',
     requireApproval: false,
     allowSelfRegister: true,
     privacyNotice:
@@ -164,71 +165,8 @@ export function seedDemo(put: Put) {
   const pill = (id: string, label: string, p: { x: number; y: number }, action: Hotspot['action'], style: Hotspot['style'] = 'pill'): Hotspot => ({ id, label, ...p, style, action });
   const areaHs = (id: string, label: string, a: { x: number; y: number; w: number; h: number }, action: Hotspot['action']): Hotspot => ({ id, label, ...a, style: 'area', action });
 
-  const scenes: Scene[] = [
-    {
-      id: 'lobby', name: 'Lobby', inNav: true, navOrder: 1, backgroundKind: 'image', backgroundUrl: bg('lobby'),
-      hotspots: [
-        pill('h_aud', 'Auditorium', at('lobby', 'auditorium'), { type: 'scene', sceneId: 'auditorium' }),
-        pill('h_hall', 'Exhibition Zone', at('lobby', 'hall'), { type: 'scene', sceneId: 'hall' }),
-        pill('h_lounge', 'Networking Lounge', at('lobby', 'lounge'), { type: 'scene', sceneId: 'lounge' }),
-        pill('h_help', 'Help Desk', at('lobby', 'helpdesk'), { type: 'scene', sceneId: 'helpdesk' }, 'pulse'),
-        pill('h_res', 'Resource Center', at('lobby', 'resource'), { type: 'scene', sceneId: 'resource' }, 'pulse'),
-        pill('h_lb', 'Leaderboard', at('lobby', 'leaderboard'), { type: 'leaderboard' }, 'pulse'),
-      ],
-      slots: [
-        { id: 's_main', label: 'Main LED wall', corners: corners('lobby', 'Main LED wall'), mediaId: 'm_promo', fit: 'cover' },
-        { id: 's_tl', label: 'Left totem', corners: corners('lobby', 'Left totem'), mediaId: 'm_totem_l', fit: 'cover' },
-        { id: 's_tr', label: 'Right totem', corners: corners('lobby', 'Right totem'), mediaId: 'm_totem_r', fit: 'cover', clickAction: { type: 'stage' } },
-      ],
-    },
-    {
-      id: 'auditorium', name: 'Auditorium', inNav: true, navOrder: 2, backgroundKind: 'image', backgroundUrl: bg('auditorium'),
-      hotspots: [
-        areaHs('a_screen', 'Join Live Session', areaOf('auditorium', 'screen'), { type: 'stage' }),
-        pill('a_join', 'Join Live Session', at('auditorium', 'stage'), { type: 'stage' }),
-        pill('a_agenda', 'Agenda', { x: 50, y: 84 }, { type: 'hub', section: 'agenda' }, 'pulse'),
-      ],
-      slots: [
-        { id: 'as1', label: 'Stage screen', corners: corners('auditorium', 'Stage screen'), mediaId: 'm_keynote', fit: 'cover' },
-        { id: 'as2', label: 'Left screen', corners: corners('auditorium', 'Left screen'), mediaId: 'm_sponsor', fit: 'cover' },
-        { id: 'as3', label: 'Right screen', corners: corners('auditorium', 'Right screen'), mediaId: 'm_promo', fit: 'cover' },
-      ],
-    },
-    hallScene(),
-    {
-      id: 'lounge', name: 'Networking Lounge', inNav: true, navOrder: 4, backgroundKind: 'image', backgroundUrl: bg('lounge'),
-      hotspots: [
-        pill('l_tables', 'Networking Tables', { x: 50, y: 72 }, { type: 'tables' }),
-        pill('l_chat', 'Group Chat', at('lounge', 'chat'), { type: 'chat', room: 'lounge' }, 'pulse'),
-        pill('l_ai', 'AI Matchmaking', { x: 22, y: 62 }, { type: 'hub', section: 'people' }, 'pulse'),
-        pill('l_cards', 'Business Cards', { x: 78, y: 62 }, { type: 'hub', section: 'people' }, 'pulse'),
-      ],
-      slots: [{ id: 'ls1', label: 'Lounge screen', corners: corners('lounge', 'Lounge screen'), mediaId: 'm_lounge', fit: 'cover' }],
-    },
-    {
-      id: 'resource', name: 'Resource Center', inNav: true, navOrder: 5, backgroundKind: 'image', backgroundUrl: bg('resource'),
-      hotspots: [
-        pill('r_b', 'Company Brochures', at('resource', 'brochures'), { type: 'library', tag: 'brochure', title: 'Company Brochures' }),
-        pill('r_v', 'Video Library', at('resource', 'videos'), { type: 'library', tag: 'video', title: 'Video Library' }),
-        pill('r_p', 'E-Poster Gallery', { x: 50, y: 74 }, { type: 'hub', section: 'posters' }, 'pulse'),
-        pill('r_bc', 'My Briefcase', { x: 50, y: 86 }, { type: 'hub', section: 'briefcase' }, 'pulse'),
-      ],
-      slots: [
-        { id: 'rs1', label: 'Brochures kiosk', corners: corners('resource', 'Brochures kiosk'), mediaId: 'm_kiosk_b', fit: 'cover', clickAction: { type: 'library', tag: 'brochure', title: 'Company Brochures' } },
-        { id: 'rs2', label: 'Video kiosk', corners: corners('resource', 'Video kiosk'), mediaId: 'm_kiosk_v', fit: 'cover', clickAction: { type: 'library', tag: 'video', title: 'Video Library' } },
-      ],
-    },
-    {
-      id: 'helpdesk', name: 'Help Desk', inNav: true, navOrder: 6, backgroundKind: 'image', backgroundUrl: bg('helpdesk'),
-      hotspots: [
-        pill('d1', 'Chat with Help Desk', at('helpdesk', 'desk'), { type: 'chat', room: 'helpdesk' }),
-        pill('d2', 'FAQs', { x: 30, y: 72 }, { type: 'hub', section: 'help' }, 'pulse'),
-        pill('d3', 'Feedback & Quiz', { x: 70, y: 72 }, { type: 'hub', section: 'quiz' }, 'pulse'),
-      ],
-      slots: [{ id: 'ds1', label: 'Help desk screen', corners: corners('helpdesk', 'Help desk screen'), mediaId: 'm_help', fit: 'cover' }],
-    },
-    boothTemplateScene(),
-  ];
+  // the organiser's venue images with touch points (lib/venue.ts); the Blender booth template stays for new booths
+  const scenes: Scene[] = [...venueScenes(), boothTemplateScene()];
   scenes.forEach((s) => put('scenes', s));
 
   // ---------- booths ----------
@@ -247,7 +185,7 @@ export function seedDemo(put: Put) {
     { id: 'booth_kota', color: '#0891b2', name: 'Kota Doria Cluster', tagline: 'Rajasthan', bannerUrl: '/demo/craft/kota.jpg', description: 'Fine chequered khat weave from Kaithoon.', brochureIds: [], videoIds: [], products: [{ id: 'p4', name: 'Kota Doria Saree', price: '₹ 3,600', imageUrl: '/demo/craft/kota.jpg', description: 'Teal khat weave with a gold border' }] },
     { id: 'booth_shg', color: '#7c3aed', name: 'Samarth Self Help Group', tagline: 'Women artisans', bannerUrl: '/demo/craft/cushion.jpg', description: 'Embroidery, home textiles and gifting by 120 women artisans.', brochureIds: [], videoIds: [], products: [{ id: 'p5', name: 'Embroidered Cushion Cover', price: '₹ 950', imageUrl: '/demo/craft/cushion.jpg', description: 'Floral embroidery on cotton' }] },
   ];
-  [...booths, ...extraBooths()].forEach((b) => put('booths', b));
+  booths.forEach((b) => put('booths', { ...b, sceneId: BOOTH_SCENES[b.id] ?? b.sceneId } as Booth));
   // guest list: these emails can enter (the first time they enter, their profile is created)
   put('invites', { id: 'guest@demo.com', name: 'Guest Visitor', role: 'attendee', createdAt: t } as never);
   put('invites', { id: 'rohit@demo.com', name: 'Rohit Mehra', role: 'attendee', createdAt: t } as never);

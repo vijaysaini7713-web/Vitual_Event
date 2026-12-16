@@ -8,6 +8,7 @@ import type { Backend, CreateEventOptions, LeaderRow, PresenceHandle } from './t
 import type { Change, CollectionName, Collections, LiveMessage, PlatformEvent, PresenceState, Profile } from '../types';
 import { computeLeaderboard, nowIso, uid } from '../util';
 import { boothTemplateScene, extraBooths, hallScene, previousPosters, seedDemo, SEED_VERSION } from '../seed';
+import { BOOTH_SCENES, venueScenes } from '../venue';
 import { EVENT_ID } from '../eventScope';
 import { pollinationsImage } from '../aiFree';
 
@@ -212,6 +213,25 @@ function ensureSeed() {
     persist('booths');
     persist('invites');
     localStorage.setItem('ve:hallLayout', '1');
+  }
+  if (localStorage.getItem('ve:venuePhotos') !== '1') {
+    // organiser's venue images: new backgrounds and touch points for every zone, a photo view per booth
+    const scenes = load('scenes');
+    venueScenes().forEach((sc) => (scenes[sc.id] = sc));
+    const booths = load('booths');
+    extraBooths().forEach((b) => delete booths[b.id]); // demo-only clusters without a booth photo
+    Object.entries(BOOTH_SCENES).forEach(([id, sceneId]) => {
+      if (booths[id]) (booths[id] as { sceneId?: string }).sceneId = sceneId;
+    });
+    const st = load('settings').main as Collections['settings'] | undefined;
+    if (st) {
+      st.startSceneId = 'entrance';
+      st.heroImageUrl = '/demo/venue/entrance.jpg';
+    }
+    persist('scenes');
+    persist('booths');
+    persist('settings');
+    localStorage.setItem('ve:venuePhotos', '1');
   }
 }
 

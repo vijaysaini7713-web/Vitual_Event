@@ -557,7 +557,7 @@ function BoothBar({ booth, index, total, presence, onPrev, onNext, onTab }: {
   const here = presence.filter((p) => p.location === `booth:${booth.id}`).length;
   const col = boothColor(booth, index);
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-[84px] flex justify-center px-3 sm:bottom-auto sm:top-[76px]">
+    <div className="pointer-events-none absolute inset-x-0 bottom-[84px] flex justify-center px-3 sm:bottom-auto sm:top-[76px] xl:inset-x-auto xl:left-[440px] xl:top-3 xl:px-0">
       <div className="glass pointer-events-auto flex max-w-full animate-fadeup items-center gap-2 rounded-2xl p-2 text-white shadow-2xl">
         <button onClick={onPrev} className="glass-btn shine rounded-xl p-2" title="Previous booth"><ChevronLeft size={18} /></button>
         <div className="flex min-w-0 items-center gap-2.5 px-1">

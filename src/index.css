@@ -30,13 +30,15 @@ body { font-family: Inter, 'Inter var', ui-sans-serif, system-ui, -apple-system,
 .shine:hover::after { transform: translateX(130%); }
 .glass-btn {
   color: #fff;
-  background: linear-gradient(135deg, rgba(255,255,255,.22), rgba(255,255,255,.06));
+  /* smoky glass: readable on bright venue photos and on dark renders */
+  background: linear-gradient(135deg, rgba(38,26,40,.58), rgba(18,12,22,.42));
   backdrop-filter: blur(16px) saturate(170%); -webkit-backdrop-filter: blur(16px) saturate(170%);
-  border: 1px solid rgba(255,255,255,.32);
+  border: 1px solid rgba(255,255,255,.34);
+  text-shadow: 0 1px 2px rgba(0,0,0,.35);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.45), inset 0 -1px 0 rgba(0,0,0,.15), 0 10px 30px rgba(0,0,0,.28);
   transition: transform .25s ease, background .25s ease, box-shadow .25s ease;
 }
-.glass-btn:hover { background: linear-gradient(135deg, rgba(255,255,255,.32), rgba(255,255,255,.1)); transform: translateY(-2px); box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 16px 40px rgba(0,0,0,.35); }
+.glass-btn:hover { background: linear-gradient(135deg, rgba(58,40,60,.66), rgba(28,18,32,.5)); transform: translateY(-2px); box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 16px 40px rgba(0,0,0,.35); }
 .glass-btn:active { transform: translateY(0) scale(.97); }
 .glass-card {
   background: linear-gradient(135deg, rgba(255,255,255,.85), rgba(255,255,255,.6));
