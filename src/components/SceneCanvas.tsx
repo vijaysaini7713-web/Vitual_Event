@@ -87,6 +87,61 @@ function Slot({
   );
 }
 
+/** Booth areas get a stage spotlight on hover. */
+const spotlit = (h: Hotspot) => h.style === 'area' && h.action.type === 'booth';
+
+/**
+ * Event-style spotlight: a soft cone from the top-centre of the scene onto the hovered booth,
+ * a pool of light on the floor, and the rest of the venue gently dimmed.
+ */
+function Spotlights({ hotspots, active }: { hotspots: Hotspot[]; active: string | null }) {
+  const on = hotspots.find((h) => h.id === active);
+  return (
+    <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
+      {/* dim everything except the lit booth */}
+      <div
+        className="absolute inset-0 transition-opacity duration-500"
+        style={{
+          opacity: on ? 1 : 0,
+          background: on
+            ? `radial-gradient(ellipse ${(on.w ?? 10) * 0.85}% ${(on.h ?? 10) * 0.95}% at ${on.x}% ${on.y + (on.h ?? 10) * 0.08}%, rgba(0,0,0,0) 55%, rgba(5,4,10,.72) 100%)`
+            : 'transparent',
+        }}
+      />
+      {hotspots.map((h) => {
+        const w = h.w ?? 10;
+        const hh = h.h ?? 10;
+        const left = h.x - w / 2;
+        const right = h.x + w / 2;
+        const bottom = h.y + hh / 2;
+        const lit = h.id === active;
+        return (
+          <svg key={h.id} className="absolute inset-0 h-full w-full transition-opacity duration-500" style={{ opacity: lit ? 1 : 0, mixBlendMode: 'screen' }} viewBox="0 0 100 100" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id={`beam-${h.id}`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stopColor="#fff7e6" stopOpacity=".7" />
+                <stop offset=".5" stopColor="#fff2d6" stopOpacity=".2" />
+                <stop offset="1" stopColor="#fff2d6" stopOpacity=".02" />
+              </linearGradient>
+              <radialGradient id={`pool-${h.id}`}>
+                <stop offset="0" stopColor="#fff8ea" stopOpacity=".4" />
+                <stop offset="1" stopColor="#fff8ea" stopOpacity="0" />
+              </radialGradient>
+              <filter id={`blur-${h.id}`} x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="0.9" /></filter>
+            </defs>
+            <g filter={`url(#blur-${h.id})`}>
+              <polygon points={`49.2,-2 50.8,-2 ${right + w * 0.06},${bottom} ${left - w * 0.06},${bottom}`} fill={`url(#beam-${h.id})`} />
+              <polygon points={`49.6,-2 50.4,-2 ${h.x + w * 0.22},${bottom} ${h.x - w * 0.22},${bottom}`} fill="#fffaf0" fillOpacity=".1" />
+              <ellipse cx={h.x} cy={bottom} rx={w * 0.62} ry={hh * 0.12} fill={`url(#pool-${h.id})`} />
+            </g>
+            <circle cx="50" cy="0" r="2.2" fill="#fffbe9" fillOpacity=".9" filter={`url(#blur-${h.id})`} />
+          </svg>
+        );
+      })}
+    </div>
+  );
+}
+
 export function SceneCanvas(p: Props) {
   const { scene, media, fit = 'auto', editable } = p;
   const wrap = useRef<HTMLDivElement>(null);
@@ -96,6 +151,7 @@ export function SceneCanvas(p: Props) {
   const [drag, setDrag] = useState<null | { kind: 'hs' | 'hsResize' | 'corner'; id: string; idx?: number }>(null);
   const [draft, setDraft] = useState<Scene | null>(null);
   const [panX, setPanX] = useState(0);
+  const [spotId, setSpotId] = useState<string | null>(null);
   const panRef = useRef<{ x: number; start: number } | null>(null);
   const dragged = useRef(false);
   const s = draft ?? scene;
@@ -243,6 +299,7 @@ export function SceneCanvas(p: Props) {
               }
             />
           ))}
+        {!editable && <Spotlights hotspots={s.hotspots.filter(spotlit)} active={spotId} />}
         {/* editable corner handles */}
         {editable &&
           s.slots
@@ -277,15 +334,21 @@ export function SceneCanvas(p: Props) {
                 key={h.id}
                 className={cx(
                   'group absolute z-20 rounded-xl transition duration-300',
-                  editable ? 'border-2 border-dashed border-amber-300 bg-amber-400/15' : 'cursor-pointer hover:bg-white/10 hover:shadow-[0_0_0_3px_rgba(255,255,255,.75),0_0_40px_rgba(255,255,255,.35)]',
+                  editable
+                    ? 'border-2 border-dashed border-amber-300 bg-amber-400/15'
+                    : spotlit(h)
+                      ? 'cursor-pointer'
+                      : 'cursor-pointer hover:bg-white/10 hover:shadow-[0_0_0_3px_rgba(255,255,255,.75),0_0_40px_rgba(255,255,255,.35)]',
                   sel && 'ring-4 ring-sky-400',
                 )}
                 style={{ left: `${h.x - (h.w ?? 10) / 2}%`, top: `${h.y - (h.h ?? 10) / 2}%`, width: `${h.w ?? 10}%`, height: `${h.h ?? 10}%` }}
                 onPointerDown={startDrag}
                 onClick={() => clickHotspot(h)}
+                onMouseEnter={() => !editable && spotlit(h) && setSpotId(h.id)}
+                onMouseLeave={() => setSpotId((cur) => (cur === h.id ? null : cur))}
               >
                 {h.style !== 'hidden' && !editable && (
-                  <span className="pointer-events-none absolute -top-11 left-1/2 -translate-x-1/2">
+                  <span className={cx('pointer-events-none absolute -top-11 left-1/2 -translate-x-1/2 transition duration-500', spotId && spotId !== h.id && spotlit(h) && 'opacity-40 blur-[1px]', spotId === h.id && 'scale-110')}>
                     <span
                       className="glass-btn shine flex animate-pop items-center gap-2 whitespace-nowrap rounded-full py-1.5 pl-1.5 pr-3.5 text-xs font-semibold transition group-hover:-translate-y-1 group-hover:bg-brand/80 sm:text-sm"
                       style={{ animationDelay: `${idx * 90}ms` }}
