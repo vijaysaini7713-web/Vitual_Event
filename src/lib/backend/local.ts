@@ -4,19 +4,27 @@
  * and several attendees in other tabs to see presence, raise-hand, pings etc. live.
  */
 import { get as idbGet, set as idbSet } from 'idb-keyval';
-import type { Backend, LeaderRow, PresenceHandle, SignUpInput } from './types';
-import type { Change, CollectionName, Collections, LiveMessage, PresenceState, Profile } from '../types';
+import type { Backend, CreateEventOptions, LeaderRow, PresenceHandle } from './types';
+import type { Change, CollectionName, Collections, LiveMessage, PlatformEvent, PresenceState, Profile } from '../types';
 import { computeLeaderboard, nowIso, uid } from '../util';
-import { boothTemplateScene, previousPosters, seedDemo, SEED_VERSION } from '../seed';
+import { boothTemplateScene, extraBooths, hallScene, previousPosters, seedDemo, SEED_VERSION } from '../seed';
+import { EVENT_ID } from '../eventScope';
+import { pollinationsImage } from '../aiFree';
 
 type Store = Record<string, Record<string, unknown>>;
-const KEY = (c: string) => `ve:${c}`;
-const PW_KEY = 've:pw';
-const TAB_USER = 've:uid';
+/** 'main' keeps the original keys so existing demos survive; other events get their own namespace. */
+const keyFor = (ev: string, c: string) => (ev === 'main' ? `ve:${c}` : `ve:ev:${ev}:${c}`);
+const KEY = (c: string) => keyFor(EVENT_ID, c);
+const userKey = (ev: string) => (ev === 'main' ? 've:uid' : `ve:uid:${ev}`);
+const TAB_USER = userKey(EVENT_ID);
+const EVENTS_KEY = 've:platform:events';
+const CODES_KEY = 've:codes';
 
-const dataBus = new BroadcastChannel('ve-data');
-const presenceBus = new BroadcastChannel('ve-presence');
-const liveBus = new BroadcastChannel('ve-live');
+const dataBus = new BroadcastChannel(`ve-data:${EVENT_ID}`);
+const presenceBus = new BroadcastChannel(`ve-presence:${EVENT_ID}`);
+const liveBus = new BroadcastChannel(`ve-live:${EVENT_ID}`);
+/** every tab, any event: who is online where (for the platform console) */
+const platformBus = new BroadcastChannel('ve-platform');
 
 const cache: Store = {};
 const subs = new Map<string, Set<(c: Change<any>) => void>>();
@@ -73,12 +81,43 @@ presenceBus.onmessage = (ev) => {
   else if (m.type === 'hello' && mine) presenceBus.postMessage({ type: 'state', state: mine });
   notifyPresence();
 };
+const platformSeen = new Map<string, { ev: string; at: number }>();
+const platformSubs = new Set<(online: Record<string, number>) => void>();
+function platformCounts() {
+  const now = Date.now();
+  const out: Record<string, number> = {};
+  for (const [k, v] of platformSeen) {
+    if (now - v.at > 9000) platformSeen.delete(k);
+    else out[v.ev] = (out[v.ev] ?? 0) + 1;
+  }
+  return out;
+}
+platformBus.onmessage = (ev) => {
+  const m = ev.data as { ev: string; userId: string; bye?: boolean };
+  if (m.bye) platformSeen.delete(`${m.ev}:${m.userId}`);
+  else platformSeen.set(`${m.ev}:${m.userId}`, { ev: m.ev, at: Date.now() });
+  const c = platformCounts();
+  platformSubs.forEach((cb) => cb(c));
+};
+function beatPlatform() {
+  if (!mine) return;
+  platformSeen.set(`${EVENT_ID}:${mine.userId}`, { ev: EVENT_ID, at: Date.now() });
+  platformBus.postMessage({ ev: EVENT_ID, userId: mine.userId });
+}
 setInterval(() => {
   if (mine) presenceBus.postMessage({ type: 'state', state: { ...mine, updatedAt: Date.now() } });
+  beatPlatform();
   notifyPresence();
+  if (platformSubs.size) {
+    const c = platformCounts();
+    platformSubs.forEach((cb) => cb(c));
+  }
 }, 3000);
 window.addEventListener('beforeunload', () => {
-  if (mine) presenceBus.postMessage({ type: 'bye', userId: mine.userId });
+  if (mine) {
+    presenceBus.postMessage({ type: 'bye', userId: mine.userId });
+    platformBus.postMessage({ ev: EVENT_ID, userId: mine.userId, bye: true });
+  }
 });
 
 const objectUrls = new Map<string, string>();
@@ -93,6 +132,20 @@ function ensureSeed() {
     Object.keys(cache).forEach((k) => delete cache[k]);
     sessionStorage.removeItem(TAB_USER);
     localStorage.setItem('ve:seedVersion', String(SEED_VERSION));
+  }
+  if (EVENT_ID !== 'main') {
+    // events other than the first are created from the Events console; an unknown id opens the first event
+    if (!localStorage.getItem(KEY('settings'))) {
+      const known = readEvents().some((e) => e.id === EVENT_ID);
+      if (!known) {
+        sessionStorage.setItem('ve:tabEvent', 'main');
+        localStorage.setItem('ve:lastEvent', 'main');
+        location.replace('/');
+        throw new Error('Unknown event');
+      }
+      seedInto(EVENT_ID, undefined, { booths: true, sessions: true }, []);
+    }
+    return;
   }
   if (!localStorage.getItem(KEY('settings'))) {
     const put = (col: string, item: { id: string }) => {
@@ -145,6 +198,91 @@ function ensureSeed() {
     persist('booths');
     localStorage.setItem('ve:boothScene', '2');
   }
+  if (localStorage.getItem('ve:hallLayout') !== '1') {
+    // automatic booth rows in the Exhibition Zone + six more clusters; keeps a hall someone already edited
+    const hall = load('scenes').hall as Collections['scenes'] | undefined;
+    if (!hall || !hall.updatedAt) load('scenes').hall = hallScene();
+    const booths = load('booths');
+    extraBooths().forEach((b) => {
+      if (!booths[b.id]) booths[b.id] = b;
+    });
+    const inv = load('invites');
+    if (!inv['guest@demo.com']) inv['guest@demo.com'] = { id: 'guest@demo.com', name: 'Guest Visitor', role: 'attendee', createdAt: nowIso() };
+    persist('scenes');
+    persist('booths');
+    persist('invites');
+    localStorage.setItem('ve:hallLayout', '1');
+  }
+}
+
+
+// ---------- platform: events registry ----------
+function readEvents(): PlatformEvent[] {
+  try {
+    return JSON.parse(localStorage.getItem(EVENTS_KEY) || '[]');
+  } catch {
+    return [];
+  }
+}
+function writeEvents(list: PlatformEvent[]) {
+  localStorage.setItem(EVENTS_KEY, JSON.stringify(list));
+  platformBus.postMessage({ ev: '__registry', userId: '' });
+}
+function readCol(ev: string, col: string): Record<string, any> {
+  if (ev === EVENT_ID) return load(col);
+  try {
+    return JSON.parse(localStorage.getItem(keyFor(ev, col)) || '{}');
+  } catch {
+    return {};
+  }
+}
+function writeCol(ev: string, col: string, data: Record<string, unknown>) {
+  localStorage.setItem(keyFor(ev, col), JSON.stringify(data));
+}
+/** the first event is always listed, described by its own settings */
+function ensureMainListed() {
+  const list = readEvents();
+  if (list.some((e) => e.id === 'main')) return;
+  const st = readCol('main', 'settings').main as Collections['settings'] | undefined;
+  list.unshift({
+    id: 'main', name: st?.name ?? 'Main event', tagline: st?.tagline, status: 'live', brandColor: st?.brandColor,
+    heroImageUrl: st?.heroImageUrl, startsAt: st?.startsAt, endsAt: st?.endsAt, createdAt: nowIso(),
+  });
+  writeEvents(list);
+}
+
+const VENUE_COLS = ['scenes', 'media'];
+/** Fill a new event: venue + branding from another event (or the template), plus the given team accounts. */
+function seedInto(ev: string, copyFrom: string | undefined, opts: Omit<CreateEventOptions, 'copyFrom'>, team: Profile[], meta?: PlatformEvent) {
+  const src: Record<string, Record<string, any>> = {};
+  if (copyFrom) {
+    for (const c of ['settings', ...VENUE_COLS, 'booths', 'sessions']) src[c] = JSON.parse(JSON.stringify(readCol(copyFrom, c)));
+  } else {
+    seedDemo((col, item) => {
+      (src[col] ??= {})[item.id] = item;
+    });
+  }
+  const settings = { ...(src.settings?.main ?? {}) } as Collections['settings'];
+  if (meta) {
+    settings.name = meta.name;
+    settings.tagline = meta.tagline ?? settings.tagline;
+    settings.startsAt = meta.startsAt;
+    settings.endsAt = meta.endsAt;
+    if (meta.brandColor) settings.brandColor = meta.brandColor;
+  }
+  writeCol(ev, 'settings', { main: settings });
+  for (const c of VENUE_COLS) writeCol(ev, c, src[c] ?? {});
+  writeCol(ev, 'booths', opts.booths ? src.booths ?? {} : {});
+  const sessions = opts.sessions ? src.sessions ?? {} : {};
+  Object.values(sessions).forEach((x: any) => {
+    x.status = 'scheduled';
+    x.stageUserIds = x.stageUserIds ?? [];
+  });
+  writeCol(ev, 'sessions', sessions);
+  const people: Record<string, Profile> = {};
+  const fresh = copyFrom ? [] : (Object.values(src.profiles ?? {}) as Profile[]).filter((p) => p.role !== 'attendee' || /^u_a[1-4]$/.test(p.id));
+  for (const p of [...fresh, ...team]) people[p.id] = { ...p, status: 'approved' };
+  writeCol(ev, 'profiles', people);
 }
 
 export function createLocalBackend(): Backend {
@@ -152,6 +290,7 @@ export function createLocalBackend(): Backend {
 
   const b: Backend = {
     mode: 'demo',
+    eventId: EVENT_ID,
 
     async getSessionUserId() {
       const id = sessionStorage.getItem(TAB_USER);
@@ -159,41 +298,50 @@ export function createLocalBackend(): Backend {
       return null;
     },
 
-    async signIn(email, password) {
-      const prof = Object.values(load('profiles')).find(
-        (p: any) => p.email.toLowerCase() === email.trim().toLowerCase(),
-      ) as Profile | undefined;
-      const pw = JSON.parse(localStorage.getItem(PW_KEY) || '{}');
-      if (!prof || !pw[prof.email.toLowerCase()] || pw[prof.email.toLowerCase()] !== password)
-        throw new Error('Wrong email or password');
+    async emailLogin(raw) {
+      const email = raw.trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Please enter a valid email address.');
+      let prof = (Object.values(load('profiles')) as Profile[]).find((p) => p.email.toLowerCase() === email);
+      const invite = load('invites')[email] as Collections['invites'] | undefined;
+      if (!prof && !invite) throw new Error('This email is not on the guest list for this event. Please use the email you registered with, or contact the organiser.');
+      if (prof?.status === 'blocked') throw new Error('Your access to this event has been blocked. Please contact the organiser.');
+      const role = prof?.role ?? invite!.role;
+      if (role !== 'attendee') {
+        // team accounts confirm with a one-time code (in the demo it is shown on screen)
+        const code = String(Math.floor(100000 + Math.random() * 900000));
+        const codes = JSON.parse(sessionStorage.getItem(CODES_KEY) || '{}');
+        codes[email] = { code, at: Date.now() };
+        sessionStorage.setItem(CODES_KEY, JSON.stringify(codes));
+        return { needsCode: true, demoCode: code };
+      }
+      if (!prof) {
+        prof = {
+          id: uid('u_'), name: invite!.name || email.split('@')[0], email, role: 'attendee', status: 'approved',
+          boothId: invite!.boothId, consentAt: nowIso(), createdAt: nowIso(),
+        };
+        await b.put('profiles', prof);
+      } else if (prof.status === 'pending') {
+        prof = { ...prof, status: 'approved' };
+        await b.put('profiles', prof);
+      }
       sessionStorage.setItem(TAB_USER, prof.id);
-      return prof;
+      return { profile: prof };
     },
 
-    async signUp(input: SignUpInput) {
-      const email = input.email.trim().toLowerCase();
-      if (Object.values(load('profiles')).some((p: any) => p.email.toLowerCase() === email))
-        throw new Error('This email is already registered. Please sign in.');
-      const settings = load('settings').main as Collections['settings'];
+    async verifyCode(raw, code) {
+      const email = raw.trim().toLowerCase();
+      const codes = JSON.parse(sessionStorage.getItem(CODES_KEY) || '{}');
+      const c = codes[email];
+      if (!c || c.code !== code.trim() || Date.now() - c.at > 10 * 60_000) throw new Error('That code is not right or has expired. Please request a new one.');
+      delete codes[email];
+      sessionStorage.setItem(CODES_KEY, JSON.stringify(codes));
+      let prof = (Object.values(load('profiles')) as Profile[]).find((p) => p.email.toLowerCase() === email);
       const invite = load('invites')[email] as Collections['invites'] | undefined;
-      const prof: Profile = {
-        id: uid('u_'),
-        name: input.name.trim(),
-        email,
-        company: input.company,
-        designation: input.designation,
-        city: input.city,
-        phone: input.phone,
-        role: invite?.role ?? 'attendee',
-        boothId: invite?.boothId,
-        status: invite || !settings?.requireApproval ? 'approved' : 'pending',
-        consentAt: nowIso(),
-        createdAt: nowIso(),
-      };
-      const pw = JSON.parse(localStorage.getItem(PW_KEY) || '{}');
-      pw[email] = input.password;
-      localStorage.setItem(PW_KEY, JSON.stringify(pw));
-      await b.put('profiles', prof);
+      if (!prof && invite) {
+        prof = { id: uid('u_'), name: invite.name || email.split('@')[0], email, role: invite.role, boothId: invite.boothId, status: 'approved', consentAt: nowIso(), createdAt: nowIso() };
+        await b.put('profiles', prof);
+      }
+      if (!prof) throw new Error('This email is not on the list for this event.');
       sessionStorage.setItem(TAB_USER, prof.id);
       return prof;
     },
@@ -205,11 +353,64 @@ export function createLocalBackend(): Backend {
     async demoAccounts() {
       return (Object.values(load('profiles')) as Profile[]).filter(p => isDemoAccount(p.id));
     },
-    async demoLogin(userId) {
-      const p = load('profiles')[userId] as Profile;
-      if (!p || !isDemoAccount(userId)) throw new Error('Unknown demo account');
-      sessionStorage.setItem(TAB_USER, userId);
-      return p;
+
+    // ---------- platform ----------
+    async listEvents() {
+      ensureMainListed();
+      return readEvents();
+    },
+    async saveEvent(ev) {
+      const list = readEvents();
+      const i = list.findIndex((e) => e.id === ev.id);
+      if (i < 0) throw new Error('Unknown event');
+      list[i] = ev;
+      writeEvents(list);
+      // keep the event's own settings in step with the console
+      const st = readCol(ev.id, 'settings');
+      if (st.main) {
+        Object.assign(st.main, { name: ev.name, tagline: ev.tagline ?? st.main.tagline, startsAt: ev.startsAt, endsAt: ev.endsAt });
+        if (ev.id === EVENT_ID) await b.put('settings', st.main);
+        else writeCol(ev.id, 'settings', st);
+      }
+    },
+    async createEvent(ev, opts) {
+      ensureMainListed();
+      const list = readEvents();
+      if (list.some((e) => e.id === ev.id)) throw new Error('An event with this link already exists. Please change the link.');
+      const me = load('profiles')[sessionStorage.getItem(TAB_USER) || ''] as Profile | undefined;
+      const team = (Object.values(load('profiles')) as Profile[]).filter((p) => p.role === 'superadmin' || p.id === me?.id);
+      seedInto(ev.id, opts.copyFrom, { booths: opts.booths, sessions: opts.sessions }, team, ev);
+      writeEvents([...list, ev]);
+    },
+    async deleteEvent(id) {
+      if (id === 'main') throw new Error('The first event cannot be deleted. Archive it instead.');
+      Object.keys(localStorage).filter((k) => k.startsWith(`ve:ev:${id}:`)).forEach((k) => localStorage.removeItem(k));
+      writeEvents(readEvents().filter((e) => e.id !== id));
+    },
+    async enterEvent(id) {
+      const me = load('profiles')[sessionStorage.getItem(TAB_USER) || ''] as Profile | undefined;
+      if (!me) return;
+      const people = readCol(id, 'profiles');
+      let there = (Object.values(people) as Profile[]).find((p) => p.email.toLowerCase() === me.email.toLowerCase());
+      if (!there && me.role === 'superadmin') {
+        there = { ...me };
+        people[me.id] = there;
+        writeCol(id, 'profiles', people);
+      }
+      if (there) sessionStorage.setItem(userKey(id), there.id);
+    },
+    onPlatformPresence(cb) {
+      platformSubs.add(cb);
+      cb(platformCounts());
+      return () => platformSubs.delete(cb);
+    },
+
+    // ---------- AI ----------
+    async aiChat() {
+      return null; // demo: the concierge answers from the event's own data (see lib/ai.ts)
+    },
+    async aiImage(prompt, width, height, seed) {
+      return pollinationsImage(prompt, width, height, seed);
     },
 
     async list(col) {

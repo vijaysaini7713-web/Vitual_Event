@@ -7,7 +7,8 @@ import { MediaViewer } from '../../components/MediaViewer';
 import { Chat } from '../../components/Chat';
 import { Avatar, Badge, Button, Drawer, Modal, cx, toast, Empty } from '../../components/ui';
 import { zoneIcon } from '../../lib/zone';
-import type { BoothTab, PresenceState, Session } from '../../lib/types';
+import type { Booth, BoothTab, PresenceState, Session } from '../../lib/types';
+import { hallPages, orderedBooths, placeBooths } from '../../lib/hall';
 import { boothColor, boothPanelItem } from '../../lib/boothArt';
 import { embedUrl, useApp, useCollection, useMediaMap, usePresence, useResolvedUrl } from '../../lib/hooks';
 import { track } from '../../lib/tracker';
@@ -17,6 +18,7 @@ import { AttentionOverlay, useRuntime } from './runtime';
 import { BoothPanel, LeaderboardPanel, LibraryPanel } from './Panels';
 import { HubPanel, HubRail, useMyCard, type HubSection } from './Hub';
 import { TableRoom, TablesPanel } from './Tables';
+import { Concierge } from './Concierge';
 import { LayoutGrid, Volume2, VolumeX } from 'lucide-react';
 
 function FullVideo({ url, onDone, label = 'Skip' }: { url: string; onDone: () => void; label?: string }) {
@@ -41,7 +43,7 @@ export default function EventApp() {
   const nav = useNavigate();
   const { sceneId: routeScene, boothId: routeBooth } = useParams();
   const [scenes, scenesLoading] = useCollection('scenes');
-  const [booths] = useCollection('booths');
+  const [rawBooths] = useCollection('booths');
   const [sessions] = useCollection('sessions');
   const [notices] = useCollection('notices');
   const media = useMediaMap();
@@ -57,12 +59,34 @@ export default function EventApp() {
     });
   }, [scenes.length]);
   const navScenes = useMemo(() => scenes.filter((s) => s.inNav).sort((a, b) => a.navOrder - b.navOrder), [scenes]);
+  const hallScene = scenes.find((s) => s.boothLayout);
+  // one booth order everywhere: hall layout order (Admin → Booths → Hall layout)
+  const booths = useMemo(() => orderedBooths(rawBooths, hallScene?.boothLayout), [rawBooths, hallScene?.boothLayout]);
   const viewBooth = routeBooth ? booths.find((b) => b.id === routeBooth) : undefined;
   const boothIndex = viewBooth ? booths.findIndex((b) => b.id === viewBooth.id) : -1;
   const sceneId = viewBooth ? viewBooth.sceneId ?? 'booth_template' : routeScene ?? settings?.startSceneId ?? navScenes[0]?.id;
   const scene = scenes.find((s) => s.id === sceneId) ?? (viewBooth ? scenes.find((s) => s.id === 'booth_template') : undefined) ?? navScenes[0];
   // which zone a booth belongs to (for the dock + back button)
-  const boothHall = viewBooth ? scenes.find((s) => s.hotspots.some((h) => h.action.type === 'booth' && h.action.boothId === viewBooth.id))?.id ?? 'hall' : undefined;
+  const boothHall = viewBooth
+    ? hallScene?.id ?? scenes.find((s) => s.hotspots.some((h) => h.action.type === 'booth' && h.action.boothId === viewBooth.id))?.id ?? 'hall'
+    : undefined;
+  // exhibition hall pages (when there are more booths than fit in one view)
+  const [hallPage, setHallPageState] = useState(() => Number(sessionStorage.getItem('ve:hallPage') || 0));
+  const setHallPage = (n: number) => {
+    sessionStorage.setItem('ve:hallPage', String(n));
+    setHallPageState(n);
+  };
+  const hallProps = useMemo(() => {
+    if (!scene?.boothLayout || viewBooth) return undefined;
+    const pages = hallPages(booths, scene.boothLayout);
+    const page = Math.min(hallPage, pages - 1);
+    return {
+      placements: placeBooths(booths, scene.boothLayout, page, (b, i) => boothColor(b, i)),
+      page,
+      pages,
+      screenItem: (b: Booth) => boothPanelItem(b, 'brand', media, booths.indexOf(b)),
+    };
+  }, [scene, viewBooth, booths, hallPage, media]);
   const liveSession = sessions.find((s) => s.status === 'live');
 
   const [viewer, setViewerState] = useState<{ item: MediaItem; list?: MediaItem[] } | null>(null);
@@ -216,8 +240,9 @@ export default function EventApp() {
       if (h.action.type === 'stage') out[h.id] = [...byLoc.entries()].filter(([k]) => k.startsWith('stage:')).reduce((a, [, v]) => a + v, 0);
       if (h.action.type === 'booth') out[h.id] = byLoc.get(`booth:${h.action.boothId}`) ?? 0;
     });
+    hallProps?.placements.forEach((pl) => (out[`hall_${pl.booth.id}`] = byLoc.get(`booth:${pl.booth.id}`) ?? 0));
     return out;
-  }, [presence, scene]);
+  }, [presence, scene, hallProps]);
 
   const sortedNotices = [...notices].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const unread = sortedNotices.filter((n) => new Date(n.createdAt).getTime() > seenNotices).length;
@@ -244,6 +269,7 @@ export default function EventApp() {
             media={media}
             onAction={onAction}
             counts={counts}
+            hall={hallProps && { ...hallProps, onPage: setHallPage }}
             slotItem={viewBooth ? (sl) => (sl.bind ? boothPanelItem(viewBooth, sl.bind, media, boothIndex) : undefined) : undefined}
           />
         </div>
@@ -361,6 +387,7 @@ export default function EventApp() {
         </button>
       )}
 
+      <Concierge scenes={scenes} booths={booths} onAction={onAction} />
       {viewBooth && <BoothBar booth={viewBooth} index={boothIndex} total={booths.length} presence={presence}
         onPrev={() => nav(`/event/booth/${booths[(boothIndex - 1 + booths.length) % booths.length].id}`)}
         onNext={() => nav(`/event/booth/${booths[(boothIndex + 1) % booths.length].id}`)}

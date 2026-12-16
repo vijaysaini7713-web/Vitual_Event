@@ -24,6 +24,13 @@ Goal: **one platform the organiser controls end-to-end from a Super Admin dashbo
 | 11 | See where everybody is right now | **Live overview** venue map: people per zone, active/idle/away, device |
 | 12 | Seat map with names during a conference | BookMyShow-style **seat map**: green active, yellow pinged, grey away, ✋ hand, 🎤 speaking |
 | 13 | Inactive → “Are you listening?” ping, logout after 3–4 pings | **Attention checks**: random idle threshold → ping 1…N (sound + browser notification if tab hidden) → Away (default) or auto-logout (strict mode). Admin can ping one person / everyone |
+| 14 | Exhibition hall: overview of all booths, then a single branded booth | Hall overview → click → 3D single-booth view with branding and touch points (glass buttons, animations) |
+| 15 | Spotlight from the top centre on the hovered booth, glass glow | Beam from the top centre, small light pool at the booth’s base, rest of the hall dimmed, glowing glass frame + name chip in the booth colour |
+| 16 | Booth count changes; set front/back rows (5+5, 6+5, 4+6 …) from super admin | **Booths → Exhibition hall layout**: automatic or manual rows (up to 6 each), booth order, live preview; touch areas follow automatically; extra booths open in further hall views |
+| 17 | Attendee login with email; only emails on the attendee list; no sign-in/register | Email-only entry against the event’s **guest list** (Users & access → Add guest / CSV). Team roles confirm a 6-digit email code. Registration removed |
+| 18 | AI features | “Ask AI” concierge, booth picks + people matchmaking, Q&A grouping + summary for speakers, “Write with AI” for booths |
+| 19 | Generate images in the same theme for lobby / auditorium etc. and upload automatically | **AI studio**: one theme → images for every chosen screen, booth banner and the entry page; saved to the media library and placed automatically |
+| 20 | Super admin runs 8–10 events at the same time | **All events** console: create (copy venue or template), switch, edit dates/status, archive/delete, entry link per event, live “online now” per event. Data, channels, storage and permissions are separated per event |
 
 ## 3. Market research – what other platforms offer
 Sources reviewed (Dec 2026): vFairs, Airmeet, Hubilo, ON24, BigMarker, Kaltura, Cvent, Wordly, G2/TechRadar round-ups.
@@ -95,6 +102,6 @@ Security model (Supabase): every table has row-level security; only Super Admin 
 1. Server-side speech-to-text from the LiveKit audio (Deepgram / Google / Sarvam for Indian languages) so captions work in every browser and for audience speakers too.
 2. Premium neural voices (e.g. ElevenLabs) for the translated audio track instead of browser TTS.
 3. LiveKit recording/egress → auto-publish recording to the stage after the session.
-4. AI matchmaking + 1:1 video meetings in the lounge; breakout rooms.
+4. 1:1 video meetings in the lounge; breakout rooms.
 5. AI session summary + transcript download.
-6. Multi-event (multi-tenant) SaaS mode with per-client branding and billing.
+6. Billing per event / per client and custom domains per event.

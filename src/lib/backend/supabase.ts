@@ -4,8 +4,11 @@
  */
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
 import type { Backend, PresenceHandle } from './types';
-import type { CollectionName, LiveMessage, PresenceState, Profile } from '../types';
+import type { CollectionName, LiveMessage, PlatformEvent, PresenceState, Profile } from '../types';
 import { uid } from '../util';
+import { EVENT_ID } from '../eventScope';
+import { pollinationsImage } from '../aiFree';
+import { seedDemo } from '../seed';
 
 const TABLE: Record<CollectionName, string> = {
   settings: 've_settings',
@@ -34,7 +37,9 @@ const TABLE: Record<CollectionName, string> = {
 };
 const APPEND_ONLY = new Set<CollectionName>(['events', 'chat', 'leads', 'commands']);
 
-type Row = { id: string; data: Record<string, unknown>; role?: string; status?: string; booth_id?: string | null };
+const EV = EVENT_ID;
+
+type Row = { id: string; event_id?: string; data: Record<string, unknown>; role?: string; status?: string; booth_id?: string | null };
 
 function fromRow(col: CollectionName, r: Row) {
   if (col === 'profiles')
@@ -43,7 +48,10 @@ function fromRow(col: CollectionName, r: Row) {
 }
 
 export function createSupabaseBackend(url: string, key: string): Backend {
-  const sb: SupabaseClient = createClient(url, key, { realtime: { params: { eventsPerSecond: 20 } } });
+  const sb: SupabaseClient = createClient(url, key, {
+    realtime: { params: { eventsPerSecond: 20 } },
+    global: { headers: { 'x-ve-event': EV } },
+  });
   const livekitUrl = import.meta.env.VITE_LIVEKIT_URL as string | undefined;
 
   // ---------- shared realtime room (presence + reactions) ----------
@@ -58,7 +66,7 @@ export function createSupabaseBackend(url: string, key: string): Backend {
     const { data } = await sb.auth.getSession();
     if (data.session) await sb.realtime.setAuth(data.session.access_token);
     myKey = data.session?.user.id ?? uid('anon_');
-    room = sb.channel('ve-room', { config: { private: true, presence: { key: myKey } } });
+    room = sb.channel(`ve-room:${EV}`, { config: { private: true, presence: { key: myKey } } });
     room.on('presence', { event: 'sync' }, () => {
       const raw = room!.presenceState<PresenceState>();
       const list: PresenceState[] = [];
@@ -83,7 +91,7 @@ export function createSupabaseBackend(url: string, key: string): Backend {
   function captionChannel(sessionId: string) {
     let ch = captionChannels.get(sessionId);
     if (!ch) {
-      ch = sb.channel(`ve-captions-${sessionId}`, { config: { private: true } });
+      ch = sb.channel(`ve-captions:${EV}:${sessionId}`, { config: { private: true } });
       ch.on('broadcast', { event: 'caption' }, ({ payload }) => liveSubs.forEach((cb) => cb(payload as LiveMessage)));
       ch.subscribe();
       captionChannels.set(sessionId, ch);
@@ -94,7 +102,7 @@ export function createSupabaseBackend(url: string, key: string): Backend {
   async function fetchAll(table: string) {
     const out: Row[] = [];
     for (let from = 0; ; from += 1000) {
-      const { data, error } = await sb.from(table).select('*').order('created_at').range(from, from + 999);
+      const { data, error } = await sb.from(table).select('*').eq('event_id', EV).order('created_at').range(from, from + 999);
       if (error) throw error;
       out.push(...(data as Row[]));
       if (!data || data.length < 1000 || out.length >= 20000) break;
@@ -106,34 +114,74 @@ export function createSupabaseBackend(url: string, key: string): Backend {
     const { data: s } = await sb.auth.getUser();
     if (!s.user) throw new Error('Not signed in');
     for (let i = 0; i < 5; i++) {
-      const { data } = await sb.from('ve_profiles').select('*').eq('id', s.user.id).maybeSingle();
+      const { data } = await sb.from('ve_profiles').select('*').eq('event_id', EV).eq('id', s.user.id).maybeSingle();
       if (data) return fromRow('profiles', data as Row) as Profile;
       await new Promise((r) => setTimeout(r, 400));
     }
-    throw new Error('Profile not found');
+    throw new Error('You are not on the list for this event.');
+  }
+
+  async function callFn<T>(name: string, body: Record<string, unknown>): Promise<T> {
+    const { data, error } = await sb.functions.invoke(name, { body });
+    if (error) {
+      let msg = error.message;
+      try {
+        const j = await (error as { context?: Response }).context?.json();
+        if (j?.error) msg = j.error;
+      } catch {
+        /* keep the generic message */
+      }
+      throw new Error(msg);
+    }
+    return data as T;
+  }
+
+  // ---------- platform presence: one shared channel, every client says which event it is in ----------
+  let platform: RealtimeChannel | null = null;
+  const platformSubs = new Set<(online: Record<string, number>) => void>();
+  function platformChannel(userId: string) {
+    if (platform) return platform;
+    platform = sb.channel('ve-platform', { config: { private: true, presence: { key: `${EV}:${userId}` } } });
+    platform.on('presence', { event: 'sync' }, () => {
+      const out: Record<string, number> = {};
+      Object.keys(platform!.presenceState()).forEach((k) => {
+        const ev = k.split(':')[0];
+        out[ev] = (out[ev] ?? 0) + 1;
+      });
+      platformSubs.forEach((cb) => cb(out));
+    });
+    platform.subscribe((st) => {
+      if (st === 'SUBSCRIBED') platform!.track({ ev: EV });
+    });
+    return platform;
   }
 
   const b: Backend = {
     mode: 'supabase',
+    eventId: EV,
 
     async getSessionUserId() {
       const { data } = await sb.auth.getSession();
       return data.session?.user.id ?? null;
     },
-    async signIn(email, password) {
-      const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
+    async emailLogin(raw) {
+      const email = raw.trim().toLowerCase();
+      const r = await callFn<{ mode: 'token' | 'code'; token_hash?: string }>('event-login', { action: 'start', event: EV, email });
+      if (r.mode === 'code') {
+        const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+        if (error) throw new Error(error.message);
+        return { needsCode: true };
+      }
+      const { error } = await sb.auth.verifyOtp({ token_hash: r.token_hash!, type: 'email' });
       if (error) throw new Error(error.message);
       roomReady = null;
-      return myProfile();
+      return { profile: await myProfile() };
     },
-    async signUp(input) {
-      const { data, error } = await sb.auth.signUp({
-        email: input.email.trim(),
-        password: input.password,
-        options: { data: { name: input.name, company: input.company, designation: input.designation, city: input.city, phone: input.phone } },
-      });
-      if (error) throw new Error(error.message);
-      if (!data.session) throw new Error('Check your email inbox and confirm your address, then sign in.');
+    async verifyCode(raw, code) {
+      const email = raw.trim().toLowerCase();
+      const { error } = await sb.auth.verifyOtp({ email, token: code.trim(), type: 'email' });
+      if (error) throw new Error('That code is not right or has expired.');
+      await callFn('event-login', { action: 'ensure', event: EV });
       roomReady = null;
       return myProfile();
     },
@@ -149,30 +197,30 @@ export function createSupabaseBackend(url: string, key: string): Backend {
       return rows.map((r) => fromRow(col, r)) as never;
     },
     async get(col, id) {
-      const { data } = await sb.from(TABLE[col]).select('*').eq('id', id).maybeSingle();
+      const { data } = await sb.from(TABLE[col]).select('*').eq('event_id', EV).eq('id', id).maybeSingle();
       return data ? (fromRow(col, data as Row) as never) : null;
     },
     async put(col, item) {
       const { id, ...rest } = item as unknown as { id: string } & Record<string, unknown>;
       if (col === 'profiles') {
         const { role, status, boothId, ...data } = rest;
-        const { error } = await sb.from('ve_profiles').update({ data }).eq('id', id);
+        const { error } = await sb.from('ve_profiles').update({ data }).eq('event_id', EV).eq('id', id);
         if (error) throw error;
         return;
       }
-      const row = { id, data: { ...rest, id }, updated_at: new Date().toISOString() };
-      const q = APPEND_ONLY.has(col) ? sb.from(TABLE[col]).insert(row) : sb.from(TABLE[col]).upsert(row);
+      const row = { event_id: EV, id, data: { ...rest, id }, updated_at: new Date().toISOString() };
+      const q = APPEND_ONLY.has(col) ? sb.from(TABLE[col]).insert(row) : sb.from(TABLE[col]).upsert(row, { onConflict: 'event_id,id' });
       const { error } = await q;
       if (error) throw error;
     },
     async remove(col, id) {
-      const { error } = await sb.from(TABLE[col]).delete().eq('id', id);
+      const { error } = await sb.from(TABLE[col]).delete().eq('event_id', EV).eq('id', id);
       if (error) throw error;
     },
     subscribe(col, cb) {
       const ch = sb
         .channel(`db-${col}-${uid()}`)
-        .on('postgres_changes', { event: '*', schema: 'public', table: TABLE[col] }, (p) => {
+        .on('postgres_changes', { event: '*', schema: 'public', table: TABLE[col], filter: `event_id=eq.${EV}` }, (p) => {
           if (p.eventType === 'DELETE') cb({ kind: 'delete', item: { id: (p.old as Row).id } as never });
           else cb({ kind: 'upsert', item: fromRow(col, p.new as Row) as never });
         })
@@ -184,6 +232,7 @@ export function createSupabaseBackend(url: string, key: string): Backend {
 
     async setUserAccess(userId, patch) {
       const { error } = await sb.rpc('ve_set_access', {
+        p_event: EV,
         p_user: userId,
         p_role: patch.role ?? null,
         p_status: patch.status ?? null,
@@ -193,11 +242,11 @@ export function createSupabaseBackend(url: string, key: string): Backend {
       if (error) throw error;
     },
     async toggleQuestionVote(questionId) {
-      const { error } = await sb.rpc('ve_toggle_vote', { p_question: questionId });
+      const { error } = await sb.rpc('ve_toggle_vote', { p_event: EV, p_question: questionId });
       if (error) throw error;
     },
     async leaderboard() {
-      const { data, error } = await sb.rpc('ve_leaderboard');
+      const { data, error } = await sb.rpc('ve_leaderboard', { p_event: EV });
       if (error) throw error;
       return (data as { user_id: string; name: string; company: string; points: number }[]).map((r) => ({
         userId: r.user_id,
@@ -214,6 +263,7 @@ export function createSupabaseBackend(url: string, key: string): Backend {
         if (!left) ch.track(state);
         return ch;
       });
+      platformChannel(initial.userId);
       const beat = setInterval(() => ready.then((ch) => {
         if (!left) ch.track({ ...state, updatedAt: Date.now() });
       }), 20000);
@@ -228,6 +278,7 @@ export function createSupabaseBackend(url: string, key: string): Backend {
           left = true;
           clearInterval(beat);
           ready.then((ch) => ch.untrack());
+          platform?.untrack();
         },
       };
     },
@@ -257,7 +308,7 @@ export function createSupabaseBackend(url: string, key: string): Backend {
 
     async upload(file) {
       const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-      const path = `${uid()}/${safe}`;
+      const path = `${EV}/${uid()}/${safe}`;
       const { error } = await sb.storage.from('ve-media').upload(path, file, { contentType: file.type, upsert: false });
       if (error) throw error;
       return sb.storage.from('ve-media').getPublicUrl(path).data.publicUrl;
@@ -268,19 +319,92 @@ export function createSupabaseBackend(url: string, key: string): Backend {
 
     async liveKitToken(sessionId) {
       if (!livekitUrl) return null;
-      const { data, error } = await sb.functions.invoke('livekit', { body: { action: 'token', sessionId } });
+      const { data, error } = await sb.functions.invoke('livekit', { body: { action: 'token', event: EV, sessionId } });
       if (error) throw error;
       return { url: livekitUrl, token: (data as { token: string }).token };
     },
     async liveKitSetMic(sessionId, userId, granted) {
       if (!livekitUrl) return;
-      const { error } = await sb.functions.invoke('livekit', { body: { action: 'mic', sessionId, userId, granted } });
+      const { error } = await sb.functions.invoke('livekit', { body: { action: 'mic', event: EV, sessionId, userId, granted } });
       if (error) throw error;
     },
     async translate(text, from, to) {
       const { data, error } = await sb.functions.invoke('translate', { body: { text, from, to } });
       if (error) return text;
       return (data as { text: string }).text ?? text;
+    },
+
+    // ---------- platform ----------
+    async listEvents() {
+      const { data, error } = await sb.from('ve_platform_events').select('*').order('created_at');
+      if (error) throw error;
+      return (data as { id: string; data: PlatformEvent }[]).map((r) => ({ ...r.data, id: r.id }));
+    },
+    async saveEvent(ev) {
+      const { error } = await sb.from('ve_platform_events').upsert({ id: ev.id, data: ev, updated_at: new Date().toISOString() });
+      if (error) throw error;
+      const { data } = await sb.from('ve_settings').select('*').eq('event_id', ev.id).eq('id', 'main').maybeSingle();
+      if (data) {
+        const st = { ...(data as Row).data, name: ev.name, tagline: ev.tagline, startsAt: ev.startsAt, endsAt: ev.endsAt };
+        await sb.from('ve_settings').update({ data: st }).eq('event_id', ev.id).eq('id', 'main');
+      }
+    },
+    async createEvent(ev, opts) {
+      const { error } = await sb.from('ve_platform_events').insert({ id: ev.id, data: ev });
+      if (error) throw new Error(error.code === '23505' ? 'An event with this link already exists.' : error.message);
+      if (opts.copyFrom) {
+        const { error: e2 } = await sb.rpc('ve_copy_event', { p_from: opts.copyFrom, p_to: ev.id, p_booths: opts.booths, p_sessions: opts.sessions });
+        if (e2) throw e2;
+      } else {
+        const rows: Record<string, { event_id: string; id: string; data: unknown }[]> = {};
+        seedDemo((col, item) => {
+          if (!['settings', 'scenes', 'media', 'booths', 'sessions'].includes(col)) return;
+          if (col === 'booths' && !opts.booths) return;
+          if (col === 'sessions' && !opts.sessions) return;
+          (rows[col] ??= []).push({ event_id: ev.id, id: item.id, data: item });
+        });
+        for (const [col, list] of Object.entries(rows)) {
+          const { error: e3 } = await sb.from(TABLE[col as CollectionName]).upsert(list, { onConflict: 'event_id,id' });
+          if (e3) throw e3;
+        }
+      }
+      const { data } = await sb.from('ve_settings').select('*').eq('event_id', ev.id).eq('id', 'main').maybeSingle();
+      if (data) {
+        const st = { ...(data as Row).data, name: ev.name, tagline: ev.tagline, startsAt: ev.startsAt, endsAt: ev.endsAt, ...(ev.brandColor ? { brandColor: ev.brandColor } : {}) };
+        await sb.from('ve_settings').update({ data: st }).eq('event_id', ev.id).eq('id', 'main');
+      }
+    },
+    async deleteEvent(id) {
+      const { error } = await sb.rpc('ve_delete_event', { p_event: id });
+      if (error) throw error;
+    },
+    async enterEvent(id) {
+      await callFn('event-login', { action: 'ensure', event: id });
+    },
+    onPlatformPresence(cb) {
+      platformSubs.add(cb);
+      sb.auth.getUser().then(({ data }) => data.user && platformChannel(data.user.id));
+      return () => platformSubs.delete(cb);
+    },
+
+    // ---------- AI (edge function `ai`, OpenAI-compatible provider configured with secrets) ----------
+    async aiChat(messages) {
+      try {
+        const r = await callFn<{ text: string }>('ai', { kind: 'chat', event: EV, messages });
+        return r.text || null;
+      } catch {
+        return null;
+      }
+    },
+    async aiImage(prompt, width, height, seed) {
+      try {
+        const r = await callFn<{ b64?: string; url?: string }>('ai', { kind: 'image', event: EV, prompt, width, height });
+        if (r.b64) return await (await fetch(`data:image/png;base64,${r.b64}`)).blob();
+        if (r.url) return await (await fetch(r.url)).blob();
+      } catch {
+        /* no key configured – use the free service */
+      }
+      return pollinationsImage(prompt, width, height, seed);
     },
   };
   return b;

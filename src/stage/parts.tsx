@@ -1,4 +1,5 @@
-import { Check, ChevronUp, EyeOff, Hand, Mic, MicOff, Plus, X } from 'lucide-react';
+import { Check, ChevronUp, EyeOff, Hand, Mic, MicOff, Plus, Sparkles, X } from 'lucide-react';
+import { groupQuestions, summariseQuestions } from '../lib/ai';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Track } from 'livekit-client';
 import { backend } from '../lib/backend';
@@ -94,6 +95,9 @@ export function QAPanel({ session, dark }: { session: Session; dark?: boolean })
         .sort((a, b) => Number(a.status === 'answered') - Number(b.status === 'answered') || b.upvotes.length - a.upvotes.length),
     [all, session.id, mod],
   );
+  const [grouped, setGrouped] = useState(false);
+  const [summary, setSummary] = useState<string | null>(null);
+  const groups = useMemo(() => (grouped ? groupQuestions(qs.filter((q) => q.status === 'open')) : []), [grouped, qs]);
   const ask = async () => {
     if (!text.trim() || !me) return;
     await backend.put('questions', { id: uid('q_'), sessionId: session.id, userId: me.id, name: me.name, text: text.trim().slice(0, 500), upvotes: [], status: 'open', createdAt: nowIso() });
@@ -106,9 +110,53 @@ export function QAPanel({ session, dark }: { session: Session; dark?: boolean })
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask the speaker a question…" className={cx(inputCls, dark && 'border-white/10 bg-white/10 text-white placeholder:text-white/40')} />
         <Button>Ask</Button>
       </form>
+      {mod && qs.length > 1 && (
+        <div className={cx('flex flex-wrap items-center gap-1.5 border-b px-2 py-1.5 text-xs', dark ? 'border-white/10 text-white' : '')}>
+          <Sparkles size={13} className="text-fuchsia-400" />
+          <button className={cx('rounded-full px-2.5 py-1', grouped ? 'bg-brand text-white' : dark ? 'bg-white/10' : 'bg-neutral-100')} onClick={() => setGrouped(!grouped)}>
+            {grouped ? 'Show all' : 'Group similar'}
+          </button>
+          <button
+            className={cx('rounded-full px-2.5 py-1', dark ? 'bg-white/10' : 'bg-neutral-100')}
+            onClick={async () => {
+              setSummary('…');
+              setSummary(await summariseQuestions(qs.filter((q) => q.status !== 'hidden')));
+            }}
+          >
+            AI summary
+          </button>
+        </div>
+      )}
+      {summary && (
+        <div className={cx('relative whitespace-pre-line border-b p-3 pr-8 text-xs leading-5', dark ? 'border-white/10 bg-fuchsia-500/10 text-white' : 'bg-fuchsia-50')}>
+          {summary}
+          <button className="absolute right-2 top-2 opacity-60 hover:opacity-100" onClick={() => setSummary(null)} aria-label="Close summary"><X size={13} /></button>
+        </div>
+      )}
       <div className="min-h-0 flex-1 space-y-2 overflow-auto p-2">
         {!qs.length && <Empty>No questions yet.</Empty>}
-        {qs.map((q) => {
+        {grouped &&
+          groups.map((g) => (
+            <div key={g.lead.id} className={cx('rounded-xl p-3', dark ? 'bg-white/5 text-white' : 'bg-neutral-50')}>
+              <div className="flex items-center gap-2 text-[11px] opacity-70">
+                <span className="rounded-full bg-brand px-1.5 font-semibold text-white">{g.items.length}×</span>
+                asked · {g.votes} votes
+              </div>
+              <div className="mt-1 text-sm font-medium">{g.lead.text}</div>
+              {g.items.length > 1 && (
+                <ul className="mt-1 space-y-0.5 text-xs opacity-70">
+                  {g.items.slice(1).map((q) => <li key={q.id}>• {q.text} <span className="opacity-60">– {q.name}</span></li>)}
+                </ul>
+              )}
+              <button
+                className="mt-2 flex items-center gap-1 rounded-lg px-2 py-1 text-xs hover:bg-emerald-500/20"
+                onClick={() => g.items.forEach((q) => backend.put('questions', { ...q, status: 'answered' }))}
+              >
+                <Check size={13} /> Mark group answered
+              </button>
+            </div>
+          ))}
+        {!grouped && qs.map((q) => {
           const voted = q.upvotes.includes(me?.id ?? '');
           return (
             <div key={q.id} className={cx('flex gap-2 rounded-xl p-3', dark ? 'bg-white/5 text-white' : 'bg-neutral-50', q.status === 'answered' && 'opacity-60', q.status === 'hidden' && 'border border-dashed border-red-400')}>

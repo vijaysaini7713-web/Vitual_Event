@@ -127,15 +127,15 @@ export default function UsersPage() {
       if (existing) await access(existing, { status: 'approved', role, ...(booth ? { boothId: booth.id } : {}) });
       n++;
     }
-    toast(`${n} people pre-approved. They are let in automatically when they register.`, 'success');
+    toast(`${n} guests added. They can now enter with their email.`, 'success');
   };
 
   return (
     <div>
-      <PageHeader title="Users & access" sub="Approve, block, change roles. Pre-approved (invited) emails skip the approval queue.">
+      <PageHeader title="Users & access" sub="Only emails on this guest list can enter the event. Block, change roles and track people here.">
         {admin && (
           <>
-            <Button variant="outline" onClick={() => setInvite(true)}><UserPlus size={15} /> Invite / pre-approve</Button>
+            <Button variant="outline" onClick={() => setInvite(true)}><UserPlus size={15} /> Add guest</Button>
             <Button variant="outline" onClick={() => fileRef.current?.click()}><Upload size={15} /> Import CSV</Button>
             <input ref={fileRef} type="file" accept=".csv,text/csv" hidden onChange={(e) => e.target.files?.[0] && importCsv(e.target.files[0])} />
           </>
@@ -231,14 +231,14 @@ export default function UsersPage() {
         </div>
         {admin && invites.length > 0 && (
           <div className="text-xs text-neutral-500">
-            Pre-approved emails not yet registered: {invites.filter((i) => !profiles.some((p) => p.email.toLowerCase() === i.id)).map((i) => `${i.id} (${i.role})`).join(', ') || 'none'}
+            On the guest list, not entered yet: {invites.filter((i) => !profiles.some((p) => p.email.toLowerCase() === i.id)).map((i) => `${i.id} (${i.role})`).join(', ') || 'none'}
           </div>
         )}
       </div>
       {journey && <Journey user={journey} onClose={() => setJourney(null)} />}
-      <Modal open={invite} onClose={() => setInvite(false)} title="Invite / pre-approve">
+      <Modal open={invite} onClose={() => setInvite(false)} title="Add to guest list">
         <div className="space-y-3 p-5">
-          <p className="text-xs text-neutral-500">The person registers with this email and is let in automatically with this role. CSV import columns: <code>name,email,role,booth</code>.</p>
+          <p className="text-xs text-neutral-500">This email can now enter the event with the role below. Attendees go straight in; team roles confirm a code sent to their email. CSV import columns: <code>name,email,role,booth</code>.</p>
           <Field label="Name"><input className={inputCls} value={inv.name} onChange={(e) => setInv({ ...inv, name: e.target.value })} /></Field>
           <Field label="Email"><input className={inputCls} value={inv.email} onChange={(e) => setInv({ ...inv, email: e.target.value })} /></Field>
           <Field label="Role">
@@ -258,7 +258,7 @@ export default function UsersPage() {
               const email = inv.email.trim().toLowerCase();
               if (!email.includes('@')) return toast('Enter a valid email', 'error');
               await backend.put('invites', { id: email, name: inv.name, role: inv.role, boothId: inv.boothId || undefined, createdAt: nowIso() });
-              toast('Pre-approved', 'success');
+              toast('Added to the guest list', 'success');
               setInv({ name: '', email: '', role: 'attendee', boothId: '' });
               setInvite(false);
             }}

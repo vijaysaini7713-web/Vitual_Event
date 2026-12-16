@@ -4,17 +4,29 @@ import type {
   Collections,
   LiveMessage,
   PresenceState,
+  PlatformEvent,
   Profile,
 } from '../types';
 
-export interface SignUpInput {
-  name: string;
-  email: string;
-  password: string;
-  company?: string;
-  designation?: string;
-  city?: string;
-  phone?: string;
+export interface EmailLoginResult {
+  /** signed in straight away (attendees on the list) */
+  profile?: Profile;
+  /** staff accounts confirm with a 6-digit code sent to their email */
+  needsCode?: boolean;
+  /** demo mode only: the code, shown on screen because no email is sent */
+  demoCode?: string;
+}
+
+export interface CreateEventOptions {
+  /** copy venue, branding and media from this event; empty = fresh template venue */
+  copyFrom?: string;
+  booths: boolean;
+  sessions: boolean;
+}
+
+export interface AiMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
 }
 
 export interface PresenceHandle {
@@ -32,14 +44,30 @@ export interface LeaderRow {
 export interface Backend {
   mode: 'demo' | 'supabase';
 
-  // ---- auth ----
+  /** the event this tab works in (see eventScope.ts) */
+  eventId: string;
+
+  // ---- auth: email only, for people on the event's list ----
   getSessionUserId(): Promise<string | null>;
-  signIn(email: string, password: string): Promise<Profile>;
-  signUp(input: SignUpInput): Promise<Profile>;
+  emailLogin(email: string): Promise<EmailLoginResult>;
+  verifyCode(email: string, code: string): Promise<Profile>;
   signOut(): Promise<void>;
-  /** demo only: list of quick-login accounts */
+  /** demo only: built-in accounts, shown as example emails on the login page */
   demoAccounts?(): Promise<Profile[]>;
-  demoLogin?(userId: string): Promise<Profile>;
+
+  // ---- platform: many events at once (super admin) ----
+  listEvents(): Promise<PlatformEvent[]>;
+  saveEvent(ev: PlatformEvent): Promise<void>;
+  createEvent(ev: PlatformEvent, opts: CreateEventOptions): Promise<void>;
+  deleteEvent(id: string): Promise<void>;
+  /** sign this admin into another event (same email) before switching to it */
+  enterEvent(id: string): Promise<void>;
+  /** people online per event id */
+  onPlatformPresence(cb: (online: Record<string, number>) => void): () => void;
+
+  // ---- AI (null = not available, caller falls back) ----
+  aiChat(messages: AiMessage[]): Promise<string | null>;
+  aiImage(prompt: string, width: number, height: number, seed?: number): Promise<Blob>;
 
   // ---- data ----
   list<K extends CollectionName>(col: K): Promise<Collections[K][]>;

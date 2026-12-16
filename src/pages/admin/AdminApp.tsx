@@ -15,6 +15,10 @@ import ChatsPage from './Chats';
 import ReportsPage from './Reports';
 import SettingsPage from './Settings';
 import EngagementPage, { MeetingsAdmin } from './Engagement';
+import EventsPage, { openEvent, useEvents } from './Events';
+import AiStudio from './AiStudio';
+import { EVENT_ID } from '../../lib/eventScope';
+import { CalendarRange, Wand2 } from 'lucide-react';
 import { Sparkles, CalendarClock } from 'lucide-react';
 import { backend } from '../../lib/backend';
 import { useEffect } from 'react';
@@ -37,10 +41,12 @@ export default function AdminApp() {
     return () => h.leave();
   }, [me?.id]);
 
+  const [events] = useEvents();
   const links = staff
     ? [
+        ...(admin ? [{ to: '/admin/events', label: 'All events', icon: CalendarRange }] : []),
         { to: '/admin', label: 'Live overview', icon: LayoutDashboard, end: true },
-        ...(admin ? [{ to: '/admin/scenes', label: 'Scenes & touch points', icon: Film }, { to: '/admin/media', label: 'Media library', icon: Image }, { to: '/admin/booths', label: 'Booths', icon: Store }] : []),
+        ...(admin ? [{ to: '/admin/scenes', label: 'Scenes & touch points', icon: Film }, { to: '/admin/media', label: 'Media library', icon: Image }, { to: '/admin/booths', label: 'Booths', icon: Store }, { to: '/admin/ai', label: 'AI studio', icon: Wand2 }] : []),
         { to: '/admin/sessions', label: 'Sessions & live stage', icon: Mic2 },
         { to: '/admin/users', label: 'Users & access', icon: Users, badge: pending },
         { to: '/admin/engagement', label: 'Quiz, feedback & meetings', icon: Sparkles },
@@ -61,7 +67,18 @@ export default function AdminApp() {
       <aside className={cx('fixed inset-y-0 left-0 z-30 flex w-64 flex-col bg-neutral-900 text-white transition lg:static lg:translate-x-0', open ? 'translate-x-0' : '-translate-x-full')}>
         <div className="border-b border-white/10 p-4">
           <div className="text-xs uppercase tracking-widest text-white/40">{staff ? (admin ? 'Super Admin' : 'Moderator') : 'Exhibitor'}</div>
-          <div className="truncate font-semibold">{settings?.name}</div>
+          {admin && events.length > 1 ? (
+            <select
+              className="mt-0.5 w-full truncate rounded-md border border-white/15 bg-white/10 px-1.5 py-1 text-sm font-semibold text-white"
+              value={EVENT_ID}
+              onChange={(e) => openEvent(e.target.value)}
+              aria-label="Switch event"
+            >
+              {events.map((e) => <option key={e.id} value={e.id} className="text-black">{e.id === EVENT_ID ? settings?.name ?? e.name : e.name}</option>)}
+            </select>
+          ) : (
+            <div className="truncate font-semibold">{settings?.name}</div>
+          )}
           {backend.mode === 'demo' && <div className="mt-1 inline-block rounded bg-amber-400 px-1.5 text-[10px] font-bold text-black">DEMO MODE</div>}
         </div>
         <nav className="flex-1 space-y-0.5 overflow-auto p-2" onClick={() => setOpen(false)}>
@@ -105,6 +122,8 @@ export default function AdminApp() {
                     <Route path="booths" element={<BoothsPage />} />
                     <Route path="booths/:id" element={<BoothEditor />} />
                     <Route path="settings" element={<SettingsPage />} />
+                    <Route path="events" element={<EventsPage />} />
+                    <Route path="ai" element={<AiStudio />} />
                   </>
                 )}
                 <Route path="sessions" element={<SessionsPage />} />

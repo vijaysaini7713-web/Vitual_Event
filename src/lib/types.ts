@@ -64,6 +64,29 @@ export interface EventSettings {
   interestOptions?: string[];
   loungeTables?: number; // networking tables in the lounge
   tableSeats?: number;
+  /** AI features: concierge for attendees, theme for generated images */
+  ai?: AiSettings;
+  startsAt?: string;
+  endsAt?: string;
+}
+
+export interface AiSettings {
+  concierge: boolean; // "Ask AI" assistant for attendees
+  matchmaking: boolean; // recommended people & booths
+  theme: string; // visual theme used by the image generator
+}
+
+/** One event on the platform (super admin "Events" console). */
+export interface PlatformEvent {
+  id: string; // slug, used in links: /e/<id>
+  name: string;
+  tagline?: string;
+  startsAt?: string;
+  endsAt?: string;
+  status: 'draft' | 'live' | 'ended' | 'archived';
+  brandColor?: string;
+  heroImageUrl?: string;
+  createdAt: string;
 }
 
 /** Public business card / networking profile (visible to other attendees). */
@@ -196,8 +219,18 @@ export interface ScreenSlot {
   clickAction?: HotspotAction;
 }
 
+/** Exhibition hall: booths are placed automatically in a front and a back row. */
+export interface BoothLayout {
+  mode: 'auto' | 'manual';
+  front: number; // booths in the front row (1-6)
+  back: number; // booths in the back row (0-6)
+  order?: string[]; // booth ids in display order (front row first); missing booths are appended
+}
+
 export interface Scene {
   id: string;
+  /** hall scenes only: place booths automatically instead of fixed touch areas */
+  boothLayout?: BoothLayout;
   name: string;
   navLabel?: string;
   inNav: boolean;
@@ -308,6 +341,7 @@ export type ActivityType =
   | 'scene_leave'
   | 'open_media'
   | 'open_booth'
+  | 'ai_ask'
   | 'lead_submit'
   | 'stage_join'
   | 'stage_leave'

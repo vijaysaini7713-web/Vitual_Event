@@ -79,11 +79,25 @@ export default function SettingsPage() {
         </Card>
 
         <Card className="space-y-3 p-5">
-          <div className="font-semibold">Registration & access</div>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.allowSelfRegister} onChange={(e) => setS({ ...s, allowSelfRegister: e.target.checked })} /> Allow people to register themselves</label>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.requireApproval} onChange={(e) => setS({ ...s, requireApproval: e.target.checked })} /> New registrations need Super Admin approval (invited emails skip this)</label>
-          <Field label="Privacy / tracking notice shown at registration"><textarea rows={3} className={inputCls} value={s.privacyNotice} onChange={(e) => setS({ ...s, privacyNotice: e.target.value })} /></Field>
+          <div className="font-semibold">Entry & access</div>
+          <p className="rounded-lg bg-neutral-50 p-3 text-xs leading-5 text-neutral-600">
+            Guests enter with their email only. An email works only if it is on this event's guest list (Users & access → Add guest or Import CSV).
+            Team accounts (admin, moderator, speaker, exhibitor) also confirm a 6-digit code sent to their email. Blocked guests cannot enter.
+          </p>
+          <Field label="Privacy / tracking notice"><textarea rows={3} className={inputCls} value={s.privacyNotice} onChange={(e) => setS({ ...s, privacyNotice: e.target.value })} /></Field>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.leaderboardEnabled} onChange={(e) => setS({ ...s, leaderboardEnabled: e.target.checked })} /> Show gamification leaderboard to attendees</label>
+        </Card>
+
+        <Card className="space-y-3 p-5">
+          <div className="font-semibold">AI features</div>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={s.ai?.concierge !== false} onChange={(e) => setS({ ...s, ai: { matchmaking: true, theme: '', ...s.ai, concierge: e.target.checked } })} />
+            “Ask AI” concierge for attendees (finds booths & products, what’s live, directions)
+          </label>
+          <p className="text-xs leading-5 text-neutral-500">
+            Also available: AI people matching (Attendees & AI match), booth picks, question grouping & summary for moderators, “Write with AI” for booths and the AI studio for images.
+            {backend.mode === 'demo' ? ' In the demo the concierge answers from your event data; connect an AI key on the Supabase “ai” function for full language-model answers.' : ''}
+          </p>
         </Card>
 
         <Card className="space-y-3 p-5">

@@ -5,12 +5,14 @@ import { backend } from '../../lib/backend';
 import { useApp, useCollection, usePresence } from '../../lib/hooks';
 import { Avatar } from '../../components/ui';
 import { nowIso } from '../../lib/util';
-import { Hand } from 'lucide-react';
+import { Hand, Sparkles } from 'lucide-react';
+import { writeBoothCopy } from '../../lib/ai';
 import type { Booth, Product } from '../../lib/types';
 import { uid } from '../../lib/util';
 import { MediaPicker, MediaThumb } from '../../components/MediaPicker';
 import { Badge, Button, Field, inputCls, toast } from '../../components/ui';
 import { Card, PageHeader } from './AdminApp';
+import { HallLayoutEditor } from './HallLayout';
 
 export default function BoothsPage() {
   const [booths] = useCollection('booths');
@@ -24,9 +26,10 @@ export default function BoothsPage() {
   };
   return (
     <div>
-      <PageHeader title="Booths" sub="Exhibitor booths: brochures, videos, products, enquiry form and chat. Link a booth to a touch point in Scenes.">
+      <PageHeader title="Booths" sub="Exhibitor booths: brochures, videos, products, enquiry form and chat. New booths appear in the exhibition hall automatically.">
         <Button onClick={create}><Plus size={16} /> New booth</Button>
       </PageHeader>
+      <div className="px-6 pt-6"><HallLayoutEditor /></div>
       <div className="grid gap-4 p-6 sm:grid-cols-2 xl:grid-cols-3">
         {booths.map((b) => {
           const reps = profiles.filter((p) => p.boothId === b.id);
@@ -73,7 +76,7 @@ function IdList({ ids, onChange, kinds, label }: { ids: string[]; onChange: (ids
 export function BoothEditor({ boothId }: { boothId?: string }) {
   const params = useParams();
   const id = boothId ?? params.id;
-  const { me } = useApp();
+  const { me, settings } = useApp();
   const nav = useNavigate();
   const [booths] = useCollection('booths');
   const [media] = useCollection('media');
@@ -113,7 +116,19 @@ export function BoothEditor({ boothId }: { boothId?: string }) {
         <Card className="space-y-3 p-5">
           <Field label="Booth name"><input className={inputCls} value={b.name} onChange={(e) => setB({ ...b, name: e.target.value })} /></Field>
           <Field label="Tagline"><input className={inputCls} value={b.tagline ?? ''} onChange={(e) => setB({ ...b, tagline: e.target.value })} /></Field>
-          <Field label="About"><textarea rows={5} className={inputCls} value={b.description ?? ''} onChange={(e) => setB({ ...b, description: e.target.value })} /></Field>
+          <Field label="About">
+            <textarea rows={5} className={inputCls} value={b.description ?? ''} onChange={(e) => setB({ ...b, description: e.target.value })} />
+            <button
+              type="button"
+              className="mt-1 inline-flex items-center gap-1 rounded-full bg-fuchsia-50 px-2.5 py-1 text-xs font-semibold text-fuchsia-700 hover:bg-fuchsia-100"
+              onClick={async () => {
+                toast('Writing…');
+                setB({ ...b, description: await writeBoothCopy(b, settings?.name) });
+              }}
+            >
+              <Sparkles size={12} /> Write with AI
+            </button>
+          </Field>
           <Field label="Logo"><MediaPicker value={logoItem?.id} kinds={['image']} onChange={(m) => setB({ ...b, logoUrl: m?.url })} /></Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Brand colour">

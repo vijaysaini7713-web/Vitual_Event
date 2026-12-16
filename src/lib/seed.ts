@@ -6,6 +6,7 @@
  */
 import type { Booth, Card, EventSettings, Hotspot, MediaItem, Profile, Quiz, Scene, ScreenSlot, Session } from './types';
 import META from './sceneMeta.json';
+import { HALL_BG } from './hall';
 
 type Put = (col: string, item: { id: string }) => void;
 type Meta = { screens: Record<string, number[][]>; anchors: Record<string, number[]>; areas: Record<string, { x: number; y: number; w: number; h: number }> };
@@ -69,6 +70,32 @@ export const previousPosters = (): Record<string, string> => ({
   m_keynote: poster('The Future of|Indian Handloom', 'KEYNOTE · DR. RAHUL SHARMA', '#1c0a12', '#7f1d3a', { kicker: 'LIVE NOW' }),
   m_help: poster('How can we help?', 'CHAT WITH OUR TEAM 24×7', '#3b0764', '#be185d', { kicker: 'HELP DESK' }),
 });
+
+/** Exhibition hall: booths are arranged automatically in a front and back row (lib/hall.ts). */
+export function hallScene(): Scene {
+  return {
+    id: 'hall', name: 'Exhibition Zone', inNav: true, navOrder: 3, backgroundKind: 'image', backgroundUrl: HALL_BG,
+    boothLayout: { mode: 'auto', front: 5, back: 5 },
+    hotspots: [{ id: 'b_find', label: 'Find exhibitors', x: 50, y: 90, style: 'pill', action: { type: 'hub', section: 'exhibitors' } }],
+    slots: [],
+  };
+}
+
+/** More clusters so the hall shows two full rows. */
+export function extraBooths(): Booth[] {
+  const b = (id: string, name: string, tagline: string, color: string, a: string, c: string, description: string, product: string, price: string): Booth => {
+    const img = poster(name.replace(/ (\S+)$/, '|$1'), tagline.toUpperCase(), a, c, { kicker: 'CRAFT EXPO 2026' });
+    return { id, name, tagline, color, bannerUrl: img, description, brochureIds: [], videoIds: [], products: [{ id: `${id}_p1`, name: product, price, imageUrl: img }] };
+  };
+  return [
+    b('booth_bagru', 'Bagru Block Prints', 'Jaipur, Rajasthan', '#b45309', '#431407', '#c2410c', 'Natural-dye hand block printing on cotton by the Chhipa community.', 'Block-printed Dohar', '₹ 2,400'),
+    b('booth_bluepottery', 'Jaipur Blue Pottery', 'Jaipur, Rajasthan', '#1d4ed8', '#172554', '#1d4ed8', 'Quartz-based blue pottery – vases, tiles and tableware.', 'Hand-painted Vase', '₹ 1,850'),
+    b('booth_pashmina', 'Kashmir Pashmina', 'Srinagar, J&K', '#57534e', '#1c1917', '#78716c', 'Hand-spun, hand-woven Pashmina shawls with Sozni embroidery.', 'Sozni Pashmina Shawl', '₹ 24,000'),
+    b('booth_dhokra', 'Dhokra Metal Craft', 'Bastar, Chhattisgarh', '#a16207', '#422006', '#a16207', 'Lost-wax cast brass figurines made by tribal artisans.', 'Dhokra Horse', '₹ 3,200'),
+    b('booth_madhubani', 'Madhubani Art', 'Mithila, Bihar', '#dc2626', '#450a0a', '#b91c1c', 'Hand-painted Mithila art on paper, silk and home décor.', 'Madhubani Painting', '₹ 5,500'),
+    b('booth_kantha', 'Kantha Embroidery', 'Bolpur, West Bengal', '#0f766e', '#042f2e', '#0f766e', 'Running-stitch Kantha on silk stoles and sarees.', 'Kantha Silk Stole', '₹ 3,900'),
+  ];
+}
 
 export function seedDemo(put: Put) {
   const t = new Date().toISOString();
@@ -167,17 +194,7 @@ export function seedDemo(put: Put) {
         { id: 'as3', label: 'Right screen', corners: corners('auditorium', 'Right screen'), mediaId: 'm_promo', fit: 'cover' },
       ],
     },
-    {
-      id: 'hall', name: 'Exhibition Zone', inNav: true, navOrder: 3, backgroundKind: 'image', backgroundUrl: bg('hall'),
-      hotspots: [
-        areaHs('b1', 'Banarasi Handloom', areaOf('hall', 'booth1'), { type: 'booth', boothId: 'booth_banarasi' }),
-        areaHs('b2', 'Chanderi Cluster', areaOf('hall', 'booth2'), { type: 'booth', boothId: 'booth_chanderi' }),
-        areaHs('b3', 'Kota Doria', areaOf('hall', 'booth3'), { type: 'booth', boothId: 'booth_kota' }),
-        areaHs('b4', 'Samarth SHG', areaOf('hall', 'booth4'), { type: 'booth', boothId: 'booth_shg' }),
-        pill('b_find', 'Find exhibitors', { x: 50, y: 80 }, { type: 'hub', section: 'exhibitors' }),
-      ],
-      slots: [1, 2, 3, 4].map((i) => ({ id: `hs${i}`, label: `Booth ${i} screen`, corners: corners('hall', `Booth ${i} screen`), mediaId: `m_booth${i}`, fit: 'cover' as const })),
-    },
+    hallScene(),
     {
       id: 'lounge', name: 'Networking Lounge', inNav: true, navOrder: 4, backgroundKind: 'image', backgroundUrl: bg('lounge'),
       hotspots: [
@@ -230,7 +247,10 @@ export function seedDemo(put: Put) {
     { id: 'booth_kota', color: '#0891b2', name: 'Kota Doria Cluster', tagline: 'Rajasthan', bannerUrl: '/demo/craft/kota.jpg', description: 'Fine chequered khat weave from Kaithoon.', brochureIds: [], videoIds: [], products: [{ id: 'p4', name: 'Kota Doria Saree', price: '₹ 3,600', imageUrl: '/demo/craft/kota.jpg', description: 'Teal khat weave with a gold border' }] },
     { id: 'booth_shg', color: '#7c3aed', name: 'Samarth Self Help Group', tagline: 'Women artisans', bannerUrl: '/demo/craft/cushion.jpg', description: 'Embroidery, home textiles and gifting by 120 women artisans.', brochureIds: [], videoIds: [], products: [{ id: 'p5', name: 'Embroidered Cushion Cover', price: '₹ 950', imageUrl: '/demo/craft/cushion.jpg', description: 'Floral embroidery on cotton' }] },
   ];
-  booths.forEach((b) => put('booths', b));
+  [...booths, ...extraBooths()].forEach((b) => put('booths', b));
+  // guest list: these emails can enter (the first time they enter, their profile is created)
+  put('invites', { id: 'guest@demo.com', name: 'Guest Visitor', role: 'attendee', createdAt: t } as never);
+  put('invites', { id: 'rohit@demo.com', name: 'Rohit Mehra', role: 'attendee', createdAt: t } as never);
 
   // ---------- people ----------
   const people: Profile[] = [

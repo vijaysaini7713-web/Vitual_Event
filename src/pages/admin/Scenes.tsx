@@ -1,9 +1,11 @@
+import { orderedBooths, placeBooths } from '../../lib/hall';
+import { boothColor, boothPanelItem } from '../../lib/boothArt';
 import { ArrowLeft, Copy, Eye, MonitorPlay, MousePointerClick, Plus, Save, Square, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { backend } from '../../lib/backend';
 import { useCollection, useMediaMap, useResolvedUrl } from '../../lib/hooks';
-import type { Hotspot, HotspotAction, Pt, Scene, ScreenSlot } from '../../lib/types';
+import type { Booth, Hotspot, HotspotAction, Pt, Scene, ScreenSlot } from '../../lib/types';
 import { nowIso, uid } from '../../lib/util';
 import { SceneCanvas } from '../../components/SceneCanvas';
 import { MediaPicker } from '../../components/MediaPicker';
@@ -181,6 +183,12 @@ export function SceneEditorPage() {
 
   const bgMedia = useMemo(() => media.find((m) => m.url === scene?.backgroundUrl), [media, scene?.backgroundUrl]);
   const entryMedia = useMemo(() => media.find((m) => m.url === scene?.entryVideoUrl), [media, scene?.entryVideoUrl]);
+  const [allBooths] = useCollection('booths');
+  const hallPreview = useMemo(() => {
+    if (!scene?.boothLayout) return undefined;
+    const list = orderedBooths(allBooths, scene.boothLayout);
+    return { placements: placeBooths(list, scene.boothLayout, 0, (b, i) => boothColor(b, i)), page: 0, pages: 1, screenItem: (b: Booth) => boothPanelItem(b, 'brand', mediaMap, list.indexOf(b)) };
+  }, [scene?.boothLayout, allBooths, mediaMap]);
 
   if (!scene) return <div className="p-8 text-neutral-500">Loading scene…</div>;
 
@@ -263,8 +271,23 @@ export function SceneEditorPage() {
         </div>
       )}
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <div className={cx('min-h-[50vh] flex-1 bg-neutral-800', addMode && 'cursor-crosshair')}>
-          <SceneCanvas scene={scene} media={mediaMap} fit="contain" editable selectedId={sel} onSelect={setSel} onChange={update} onCanvasClick={addAt} />
+        <div className={cx('relative min-h-[50vh] flex-1 bg-neutral-800', addMode && 'cursor-crosshair')}>
+          <SceneCanvas
+            scene={scene}
+            media={mediaMap}
+            fit="contain"
+            editable
+            selectedId={sel}
+            onSelect={setSel}
+            onChange={update}
+            onCanvasClick={addAt}
+            hall={hallPreview}
+          />
+          {scene.boothLayout && (
+            <div className="pointer-events-none absolute inset-x-3 top-3 z-40 rounded-lg bg-emerald-600/90 px-3 py-2 text-xs text-white">
+              Booths here are placed automatically (green boxes). Change rows and order in Booths → Exhibition hall layout. Other touch points can be added as usual.
+            </div>
+          )}
         </div>
         <div className="w-full space-y-4 overflow-auto border-l bg-white p-4 lg:w-[340px]">
           {hs ? (

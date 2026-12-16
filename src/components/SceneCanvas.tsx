@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPE } from 'react';
-import type { Hotspot, HotspotAction, MediaItem, Pt, Scene, ScreenSlot } from '../lib/types';
+import type { Booth, Hotspot, HotspotAction, MediaItem, Pt, Scene, ScreenSlot } from '../lib/types';
+import type { HallBooth } from '../lib/hall';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { cornersToPx, quadToMatrix3d } from '../lib/perspective';
 import { embedUrl, useResolvedUrl } from '../lib/hooks';
 import { cx } from './ui';
@@ -22,6 +24,70 @@ interface Props {
   counts?: Record<string, number>; // optional live counts per hotspot target
   /** resolve what a screen shows (booth templates fill bound panels per booth) */
   slotItem?: (slot: ScreenSlot) => MediaItem | undefined;
+  /** exhibition hall: booths placed automatically in rows (see lib/hall.ts) */
+  hall?: HallProps;
+}
+
+export interface HallProps {
+  placements: HallBooth[];
+  page: number;
+  pages: number;
+  onPage?: (page: number) => void;
+  /** what each booth's screen shows */
+  screenItem: (b: Booth) => MediaItem | undefined;
+}
+
+/** CSS transform that maps a w×h box onto a quad given in % of the scene. */
+function quadStyle(q: Pt[], W: number, H: number) {
+  const px = cornersToPx(q as ScreenSlot['corners'], W, H);
+  const w = Math.max(10, Math.hypot(px[1][0] - px[0][0], px[1][1] - px[0][1]));
+  const h = Math.max(6, Math.hypot(px[3][0] - px[0][0], px[3][1] - px[0][1]));
+  return { w, h, style: { width: w, height: h, transform: quadToMatrix3d(w, h, px) } };
+}
+
+/** Rendered booths: neutral 3D booth, tinted with the brand colour, name on the header, banner on the screen. */
+function HallBoothLayer({ hall, W, H, active }: { hall: HallProps; W: number; H: number; active: string | null }) {
+  return (
+    <>
+      {hall.placements.map((pl) => {
+        const head = quadStyle(pl.header, W, H);
+        const scr = quadStyle(pl.screen, W, H);
+        const flip = pl.mirrored ? 'scaleX(-1)' : undefined;
+        const dim = active && active !== `hall_${pl.booth.id}`;
+        return (
+          <div key={pl.booth.id} className={cx('pointer-events-none absolute inset-0 transition-[filter] duration-500', dim && 'brightness-[.8] saturate-[.8]')}>
+            <div className="absolute animate-scenein" style={{ left: `${pl.box.x}%`, top: `${pl.box.y}%`, width: `${pl.box.w}%`, height: `${pl.box.h}%` }}>
+              <div className="absolute inset-0" style={{ transform: flip }}>
+              <img src={pl.sprite} alt="" draggable={false} className="absolute inset-0 h-full w-full" />
+              <div
+                className="absolute inset-0"
+                style={{
+                  background: pl.color,
+                  mixBlendMode: 'multiply',
+                  WebkitMaskImage: `url(${pl.mask})`,
+                  maskImage: `url(${pl.mask})`,
+                  WebkitMaskSize: '100% 100%',
+                  maskSize: '100% 100%',
+                }}
+              />
+              </div>
+            </div>
+            <div className="absolute left-0 top-0 origin-top-left overflow-hidden bg-black" style={scr.style}>
+              <MediaFill item={hall.screenItem(pl.booth)} fit="cover" />
+            </div>
+            <div className="absolute left-0 top-0 flex origin-top-left items-center justify-center overflow-hidden px-[4%]" style={head.style}>
+              <span
+                className="whitespace-nowrap font-sans font-bold uppercase text-white [text-shadow:0_1px_2px_rgba(0,0,0,.35)]"
+                style={{ fontSize: Math.max(5, Math.min(head.h * 0.5, (head.w * 0.88) / (Math.max(pl.booth.name.length, 6) * 0.68))), letterSpacing: '.04em' }}
+              >
+                {pl.booth.name}
+              </span>
+            </div>
+          </div>
+        );
+      })}
+    </>
+  );
 }
 
 export function MediaFill({ item, fit = 'cover', muted = true, interactive = false }: { item?: MediaItem; fit?: 'cover' | 'contain'; muted?: boolean; interactive?: boolean }) {
@@ -90,51 +156,58 @@ function Slot({
 /** Booth areas get a stage spotlight on hover. */
 const spotlit = (h: Hotspot) => h.style === 'area' && h.action.type === 'booth';
 
+interface SpotTarget {
+  id: string;
+  x: number; // centre of the booth's touch area (%)
+  y: number;
+  w: number;
+  h: number;
+  base: Pt; // where the light lands on the floor (front of the booth)
+}
+
 /**
  * Event-style spotlight: a soft cone from the top-centre of the scene onto the hovered booth,
- * a pool of light on the floor, and the rest of the venue gently dimmed.
+ * a small pool of light on the floor at the booth's base, and the rest of the venue dimmed.
  */
-function Spotlights({ hotspots, active }: { hotspots: Hotspot[]; active: string | null }) {
-  const on = hotspots.find((h) => h.id === active);
+function Spotlights({ targets, active }: { targets: SpotTarget[]; active: string | null }) {
+  const on = targets.find((h) => h.id === active);
   return (
     <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
-      {/* dim everything except the lit booth */}
       <div
         className="absolute inset-0 transition-opacity duration-500"
         style={{
           opacity: on ? 1 : 0,
           background: on
-            ? `radial-gradient(ellipse ${(on.w ?? 10) * 0.85}% ${(on.h ?? 10) * 0.95}% at ${on.x}% ${on.y + (on.h ?? 10) * 0.08}%, rgba(0,0,0,0) 55%, rgba(5,4,10,.72) 100%)`
+            ? `radial-gradient(ellipse ${on.w * 0.8}% ${on.h * 0.9}% at ${on.x}% ${on.y}%, rgba(0,0,0,0) 55%, rgba(5,4,10,.7) 100%)`
             : 'transparent',
         }}
       />
-      {hotspots.map((h) => {
-        const w = h.w ?? 10;
-        const hh = h.h ?? 10;
-        const left = h.x - w / 2;
-        const right = h.x + w / 2;
-        const bottom = h.y + hh / 2;
+      {targets.map((h) => {
+        const left = h.x - h.w / 2;
+        const right = h.x + h.w / 2;
         const lit = h.id === active;
+        const by = h.base.y;
         return (
           <svg key={h.id} className="absolute inset-0 h-full w-full transition-opacity duration-500" style={{ opacity: lit ? 1 : 0, mixBlendMode: 'screen' }} viewBox="0 0 100 100" preserveAspectRatio="none">
             <defs>
               <linearGradient id={`beam-${h.id}`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stopColor="#fff7e6" stopOpacity=".7" />
-                <stop offset=".5" stopColor="#fff2d6" stopOpacity=".2" />
-                <stop offset="1" stopColor="#fff2d6" stopOpacity=".02" />
+                <stop offset="0" stopColor="#fff7e6" stopOpacity=".65" />
+                <stop offset=".55" stopColor="#fff2d6" stopOpacity=".18" />
+                <stop offset="1" stopColor="#fff2d6" stopOpacity=".03" />
               </linearGradient>
               <radialGradient id={`pool-${h.id}`}>
-                <stop offset="0" stopColor="#fff8ea" stopOpacity=".4" />
+                <stop offset="0" stopColor="#fff8ea" stopOpacity=".55" />
+                <stop offset=".6" stopColor="#fff8ea" stopOpacity=".18" />
                 <stop offset="1" stopColor="#fff8ea" stopOpacity="0" />
               </radialGradient>
-              <filter id={`blur-${h.id}`} x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="0.9" /></filter>
+              <filter id={`blur-${h.id}`} x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="0.8" /></filter>
             </defs>
             <g filter={`url(#blur-${h.id})`}>
-              <polygon points={`49.2,-2 50.8,-2 ${right + w * 0.06},${bottom} ${left - w * 0.06},${bottom}`} fill={`url(#beam-${h.id})`} />
-              <polygon points={`49.6,-2 50.4,-2 ${h.x + w * 0.22},${bottom} ${h.x - w * 0.22},${bottom}`} fill="#fffaf0" fillOpacity=".1" />
-              <ellipse cx={h.x} cy={bottom} rx={w * 0.62} ry={hh * 0.12} fill={`url(#pool-${h.id})`} />
+              <polygon points={`49.3,-2 50.7,-2 ${right + h.w * 0.03},${by} ${left - h.w * 0.03},${by}`} fill={`url(#beam-${h.id})`} />
+              <polygon points={`49.7,-2 50.3,-2 ${h.x + h.w * 0.18},${by} ${h.x - h.w * 0.18},${by}`} fill="#fffaf0" fillOpacity=".09" />
+              <ellipse cx={h.base.x} cy={by - h.h * 0.015} rx={h.w * 0.36} ry={h.h * 0.055} fill={`url(#pool-${h.id})`} />
             </g>
-            <circle cx="50" cy="0" r="2.2" fill="#fffbe9" fillOpacity=".9" filter={`url(#blur-${h.id})`} />
+            <circle cx="50" cy="0" r="2" fill="#fffbe9" fillOpacity=".9" filter={`url(#blur-${h.id})`} />
           </svg>
         );
       })}
@@ -155,6 +228,32 @@ export function SceneCanvas(p: Props) {
   const panRef = useRef<{ x: number; start: number } | null>(null);
   const dragged = useRef(false);
   const s = draft ?? scene;
+  const hall = p.hall;
+  // in a hall, booth touch areas come from the automatic layout; other touch points stay as set in the editor
+  const hotspots: (Hotspot & { color?: string; base?: Pt })[] = useMemo(() => {
+    if (!hall) return s.hotspots;
+    const booths = hall.placements.map((pl) => ({
+      id: `hall_${pl.booth.id}`,
+      label: pl.booth.name,
+      x: pl.hit.x,
+      y: pl.hit.y,
+      w: pl.hit.w,
+      h: pl.hit.h,
+      style: 'area' as const,
+      action: { type: 'booth' as const, boothId: pl.booth.id },
+      color: pl.color,
+      base: pl.base,
+    }));
+    return [...booths, ...s.hotspots.filter((h) => !spotlit(h))];
+  }, [hall, s.hotspots]);
+  const targets: SpotTarget[] = hotspots.filter(spotlit).map((h) => ({
+    id: h.id,
+    x: h.x,
+    y: h.y,
+    w: h.w ?? 10,
+    h: h.h ?? 10,
+    base: h.base ?? { x: h.x, y: h.y + (h.h ?? 10) * 0.42 },
+  }));
 
   useEffect(() => {
     const el = wrap.current;
@@ -299,7 +398,8 @@ export function SceneCanvas(p: Props) {
               }
             />
           ))}
-        {!editable && <Spotlights hotspots={s.hotspots.filter(spotlit)} active={spotId} />}
+        {hall && W > 0 && <HallBoothLayer hall={hall} W={W} H={H} active={editable ? null : spotId} />}
+        {!editable && <Spotlights targets={targets} active={spotId} />}
         {/* editable corner handles */}
         {editable &&
           s.slots
@@ -319,7 +419,7 @@ export function SceneCanvas(p: Props) {
                 />
               )),
             )}
-        {s.hotspots.map((h, idx) => {
+        {hotspots.map((h, idx) => {
           const sel = editable && p.selectedId === h.id;
           const count = p.counts?.[h.id];
           const startDrag = (e: RPE) => {
@@ -329,31 +429,58 @@ export function SceneCanvas(p: Props) {
             setDrag({ kind: 'hs', id: h.id });
           };
           if (h.style === 'area' || (h.style === 'hidden' && h.w)) {
+            const lit = spotId === h.id;
+            const glow = h.color ?? 'rgb(var(--brand))';
+            const auto = h.id.startsWith('hall_');
             return (
               <div
                 key={h.id}
                 className={cx(
-                  'group absolute z-20 rounded-xl transition duration-300',
+                  'group absolute z-20 rounded-xl transition duration-500',
                   editable
-                    ? 'border-2 border-dashed border-amber-300 bg-amber-400/15'
+                    ? auto
+                      ? 'pointer-events-none border-2 border-dashed border-emerald-300/80 bg-emerald-400/10'
+                      : 'border-2 border-dashed border-amber-300 bg-amber-400/15'
                     : spotlit(h)
                       ? 'cursor-pointer'
                       : 'cursor-pointer hover:bg-white/10 hover:shadow-[0_0_0_3px_rgba(255,255,255,.75),0_0_40px_rgba(255,255,255,.35)]',
                   sel && 'ring-4 ring-sky-400',
                 )}
-                style={{ left: `${h.x - (h.w ?? 10) / 2}%`, top: `${h.y - (h.h ?? 10) / 2}%`, width: `${h.w ?? 10}%`, height: `${h.h ?? 10}%` }}
-                onPointerDown={startDrag}
+                style={{
+                  left: `${h.x - (h.w ?? 10) / 2}%`,
+                  top: `${h.y - (h.h ?? 10) / 2}%`,
+                  width: `${h.w ?? 10}%`,
+                  height: `${h.h ?? 10}%`,
+                  // glass highlight around the lit booth: frosted edge + soft glow in the booth colour
+                  ...(lit && !editable
+                    ? {
+                        background: 'linear-gradient(160deg, rgba(255,255,255,.16), rgba(255,255,255,.03) 45%, rgba(255,255,255,.08))',
+                        boxShadow: `inset 0 0 0 1.5px rgba(255,255,255,.55), inset 0 1px 18px rgba(255,255,255,.18), 0 0 34px ${glow}`,
+                      }
+                    : {}),
+                }}
+                onPointerDown={auto ? undefined : startDrag}
                 onClick={() => clickHotspot(h)}
                 onMouseEnter={() => !editable && spotlit(h) && setSpotId(h.id)}
                 onMouseLeave={() => setSpotId((cur) => (cur === h.id ? null : cur))}
               >
                 {h.style !== 'hidden' && !editable && (
-                  <span className={cx('pointer-events-none absolute -top-11 left-1/2 -translate-x-1/2 transition duration-500', spotId && spotId !== h.id && spotlit(h) && 'opacity-40 blur-[1px]', spotId === h.id && 'scale-110')}>
+                  <span
+                    className={cx(
+                      'pointer-events-none absolute left-1/2 -translate-x-1/2 transition duration-500',
+                      auto ? '-top-9' : '-top-11',
+                      auto ? !lit && 'translate-y-2 scale-90 opacity-0' : spotId && spotId !== h.id && spotlit(h) && 'opacity-40 blur-[1px]',
+                      lit && 'scale-110',
+                    )}
+                  >
                     <span
-                      className="glass-btn shine flex animate-pop items-center gap-2 whitespace-nowrap rounded-full py-1.5 pl-1.5 pr-3.5 text-xs font-semibold transition group-hover:-translate-y-1 group-hover:bg-brand/80 sm:text-sm"
-                      style={{ animationDelay: `${idx * 90}ms` }}
+                      className="glass-btn shine flex animate-pop items-center gap-2 whitespace-nowrap rounded-full py-1.5 pl-1.5 pr-3.5 text-xs font-semibold transition duration-500 group-hover:-translate-y-1 sm:text-sm"
+                      style={{
+                        animationDelay: `${idx * 90}ms`,
+                        ...(lit ? { boxShadow: `0 0 0 1px rgba(255,255,255,.7), 0 0 22px ${glow}, 0 0 46px ${glow}`, background: `color-mix(in srgb, ${glow} 55%, rgba(255,255,255,.12))` } : {}),
+                      }}
                     >
-                      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand">
+                      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand" style={h.color ? { background: h.color } : undefined}>
                         {(() => { const I = actionIcon(h.action); return I ? <I size={12} /> : null; })()}
                       </span>
                       {h.label}
@@ -361,6 +488,12 @@ export function SceneCanvas(p: Props) {
                     </span>
                   </span>
                 )}
+                {auto && !editable && !lit && count ? (
+                  <span className="pointer-events-none absolute right-[18%] top-[12%] flex items-center gap-1 rounded-full bg-emerald-500/90 px-1.5 py-0.5 text-[10px] font-semibold text-white shadow">
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />
+                    {count}
+                  </span>
+                ) : null}
                 {editable && <span className="pointer-events-none absolute -top-6 left-0 rounded bg-amber-400 px-1.5 text-[10px] font-semibold text-black">{h.label}</span>}
                 {editable && (
                   <div
@@ -419,6 +552,33 @@ export function SceneCanvas(p: Props) {
           <div className="pointer-events-none absolute inset-x-0 bottom-6 text-center text-sm text-white/80">Use “Add touch point” or “Add screen” above.</div>
         )}
       </div>
+      {hall && hall.pages > 1 && !editable && (
+        <div className="pointer-events-none absolute inset-x-0 top-1/2 z-30 flex -translate-y-1/2 justify-between px-3 sm:pl-24 sm:pr-5 [&>button]:pointer-events-auto">
+          <button
+            className="glass-btn shine flex h-12 w-12 items-center justify-center rounded-full disabled:opacity-30"
+            disabled={hall.page === 0}
+            onClick={() => hall.onPage?.(hall.page - 1)}
+            aria-label="Previous hall"
+          >
+            <ChevronLeft />
+          </button>
+          <button
+            className="glass-btn shine flex h-12 w-12 items-center justify-center rounded-full disabled:opacity-30"
+            disabled={hall.page >= hall.pages - 1}
+            onClick={() => hall.onPage?.(hall.page + 1)}
+            aria-label="Next hall"
+          >
+            <ChevronRight />
+          </button>
+        </div>
+      )}
+      {hall && hall.pages > 1 && (
+        <div className="pointer-events-none absolute inset-x-0 top-20 z-30 flex justify-center">
+          <span className="glass rounded-full px-3 py-1 text-xs font-semibold text-white">
+            Hall {hall.page + 1} of {hall.pages}
+          </span>
+        </div>
+      )}
       {pan && maxPan > 20 && (
         <div className="pointer-events-none absolute inset-x-0 bottom-24 z-10 flex justify-center">
           <span className="animate-pulse rounded-full bg-black/60 px-3 py-1 text-xs text-white/90 backdrop-blur">← Swipe to look around →</span>

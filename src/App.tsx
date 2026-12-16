@@ -96,6 +96,8 @@ export default function App() {
       <Suspense fallback={<div className="flex h-full items-center justify-center bg-neutral-950 text-white/60">Loading…</div>}>
       <Routes>
         <Route path="/" element={me ? <Navigate to={home} replace /> : <Login />} />
+        {/* entry links per event: /e/<eventId> (the event is picked up in lib/eventScope.ts) */}
+        <Route path="/e/:eventId" element={<Navigate to="/" replace />} />
         <Route path="/event" element={me ? <Gate me={me}><EventApp /></Gate> : <Navigate to="/" />} />
         <Route path="/event/booth/:boothId" element={me ? <Gate me={me}><EventApp /></Gate> : <Navigate to="/" />} />
         <Route path="/event/:sceneId" element={me ? <Gate me={me}><EventApp /></Gate> : <Navigate to="/" />} />

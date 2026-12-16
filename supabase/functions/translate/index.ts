@@ -2,7 +2,7 @@
 // Secret: GOOGLE_TRANSLATE_API_KEY (Cloud Translation API v2). Without it the text is returned unchanged.
 const cors = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-ve-event',
 };
 const cache = new Map<string, string>();
 
