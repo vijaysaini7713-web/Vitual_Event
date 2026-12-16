@@ -70,13 +70,24 @@ export function BoothPanel({ booth, onClose, onOpen, initialTab }: { booth: Boot
     track('open_booth', { targetId: booth.id });
   }, [booth.id]);
 
+  const [sending, setSending] = useState(false);
   const submitLead = async () => {
-    if (!me) return;
-    if (!lead.name || !lead.email) return toast('Name and email are required', 'error');
-    await backend.put('leads', { id: uid('l_'), boothId: booth.id, userId: me.id, ...lead, createdAt: nowIso() });
-    track('lead_submit', { targetId: booth.id });
-    toast('Thank you! The exhibitor will contact you.', 'success');
-    setTab('about');
+    if (!me || sending) return;
+    const name = lead.name.trim();
+    const email = lead.email.trim();
+    if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return toast('Enter a name and valid email address', 'error');
+    setSending(true);
+    try {
+      await backend.put('leads', { id: uid('l_'), boothId: booth.id, userId: me.id, ...lead, name, email, createdAt: nowIso() });
+      track('lead_submit', { targetId: booth.id });
+      toast(backend.mode === 'demo' ? 'Demo enquiry saved in this browser.' : 'Enquiry sent to the exhibitor.', 'success');
+      setLead({ ...lead, product: '', quantity: '', budget: '', message: '' });
+      setTab('about');
+    } catch {
+      toast('Could not save your enquiry. Please try again.', 'error');
+    } finally {
+      setSending(false);
+    }
   };
 
   const tabs = [
@@ -94,23 +105,23 @@ export function BoothPanel({ booth, onClose, onOpen, initialTab }: { booth: Boot
       <div className="relative h-40 overflow-hidden bg-neutral-900 sm:h-48">
         {banner && <img src={banner} alt="" className="absolute inset-0 h-full w-full object-cover opacity-90" />}
         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/60 to-black/10" />
-        <div className="absolute inset-x-0 bottom-0 flex items-end gap-3 p-4 text-white">
+        <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-end gap-3 p-4 text-white md:flex-nowrap">
           {logo ? <img src={logo} className="h-14 w-14 rounded-xl bg-white object-contain p-1 shadow-lg" alt="" /> : <span className="rounded-xl ring-2 ring-white/60"><Avatar name={booth.name} id={booth.id} size={56} /></span>}
           <div className="min-w-0 flex-1">
-            <div className="truncate text-xl font-semibold">{booth.name}</div>
+            <div className="line-clamp-2 text-base font-semibold leading-tight md:text-xl">{booth.name}</div>
             <div className="truncate text-sm text-white/70">{booth.tagline}</div>
           </div>
-          <div className="flex flex-col items-end gap-1 text-xs">
+          <div className="flex w-full flex-wrap items-start gap-1 text-xs md:w-auto md:flex-col md:items-end">
             {repsOnline.length ? (
               <span className="flex items-center gap-1.5 rounded-full bg-emerald-500/90 px-2.5 py-1 font-semibold"><i className="h-2 w-2 animate-pulse rounded-full bg-white" /> {repsOnline[0].name.split(' ')[0]} is online</span>
             ) : (
-              <span className="rounded-full bg-white/15 px-2.5 py-1">Representative away – leave a message</span>
+              <span className="rounded-full bg-white/15 px-2.5 py-1">Offline · Leave a message</span>
             )}
             {visitors > 1 && <span className="rounded-full bg-white/15 px-2.5 py-1">{visitors} visiting now</span>}
           </div>
         </div>
       </div>
-      <div className="sticky top-0 z-10 bg-white p-3">
+      <div className="sticky top-0 z-10 bg-white p-2 [&>div]:flex-wrap [&_button]:whitespace-nowrap">
         <Tabs value={tab} onChange={setTab} tabs={tabs} />
       </div>
       {tab === 'about' && (
@@ -121,7 +132,7 @@ export function BoothPanel({ booth, onClose, onOpen, initialTab }: { booth: Boot
               <CalendarPlus size={15} /> Book a meeting
             </Button>
             <Button variant="outline" onClick={() => setTab('lead')}>
-              <Send size={15} /> Lead form for purchase
+              <Send size={15} /> Send a purchase enquiry
             </Button>
             <Button variant="outline" onClick={() => setTab('chat')}>
               <MessageCircle size={15} /> Chat with representative
@@ -164,7 +175,7 @@ export function BoothPanel({ booth, onClose, onOpen, initialTab }: { booth: Boot
           </div>
           <div className="flex justify-end gap-2 sm:col-span-2">
             <Button type="button" variant="outline" onClick={() => setTab('about')}>Cancel</Button>
-            <Button>Submit</Button>
+            <Button disabled={sending}>{sending ? 'Saving…' : 'Submit enquiry'}</Button>
           </div>
         </form>
       )}
@@ -182,7 +193,7 @@ function ProductCard({ p, onEnquire }: { p: Booth['products'][0]; onEnquire: () 
   const img = useResolvedUrl(p.imageUrl);
   return (
     <div className="overflow-hidden rounded-xl border">
-      {img && <img src={img} alt="" className="aspect-video w-full object-cover" />}
+      {img && <img src={img} alt={p.name} className="aspect-[3/2] w-full object-cover" />}
       <div className="space-y-1 p-3">
         <div className="font-semibold">{p.name}</div>
         {p.price && <div className="text-sm font-medium text-brand">{p.price}</div>}

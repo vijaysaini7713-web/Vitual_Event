@@ -7,7 +7,7 @@ import { get as idbGet, set as idbSet } from 'idb-keyval';
 import type { Backend, LeaderRow, PresenceHandle, SignUpInput } from './types';
 import type { Change, CollectionName, Collections, LiveMessage, PresenceState, Profile } from '../types';
 import { computeLeaderboard, nowIso, uid } from '../util';
-import { seedDemo, SEED_VERSION } from '../seed';
+import { previousPosters, seedDemo, SEED_VERSION } from '../seed';
 
 type Store = Record<string, Record<string, unknown>>;
 const KEY = (c: string) => `ve:${c}`;
@@ -83,6 +83,9 @@ window.addEventListener('beforeunload', () => {
 
 const objectUrls = new Map<string, string>();
 
+// Only the built-in personas may bypass passwords.
+const isDemoAccount = (id: string) => /^u_(admin|mod|speaker2?|exhibitor|a[1-4])$/.test(id);
+
 function ensureSeed() {
   if (localStorage.getItem('ve:seedVersion') !== String(SEED_VERSION)) {
     // new demo content version – start fresh so everyone sees the new venue
@@ -97,7 +100,39 @@ function ensureSeed() {
     };
     seedDemo(put as never);
     Object.keys(cache).forEach(persist);
+  } else if (!localStorage.getItem('ve:craftPhotos')) {
+    // Keep saved sessions, custom branding and edited booth content on v4.
+    const settings = load('settings').main as Collections['settings'];
+    if (settings?.name === 'Craft Expo Virtual 2026' && settings.heroImageUrl === '/demo/scenes/lobby.jpg') {
+      settings.heroImageUrl = '/demo/craft/loom.jpg';
+      if (settings.socialLinks?.website === 'https://example.com') delete settings.socialLinks.website;
+      persist('settings');
+    }
+    const previous = previousPosters();
+    const posters = new Set<string>();
+    seedDemo((col, item) => {
+      if (col === 'media') {
+        const url = (item as Collections['media']).url;
+        if (item.id.startsWith('m_booth')) posters.add(url);
+        const saved = load(col)[item.id] as Collections['media'] | undefined;
+        if (saved && previous[item.id] && saved.url === previous[item.id]) saved.url = url;
+      }
+      if (col !== 'booths') return;
+      const current = load(col)[item.id] as Collections['booths'] | undefined;
+      const next = item as Collections['booths'];
+      if (!current || current.name !== next.name || !current.bannerUrl || !posters.has(current.bannerUrl)) return;
+      const original = current.bannerUrl;
+      current.bannerUrl = next.bannerUrl;
+      for (const product of current.products) {
+        const match = next.products.find(p => p.id === product.id && p.name === product.name);
+        if (match && product.imageUrl === original) product.imageUrl = match.imageUrl;
+      }
+      if (!current.products.length && ['booth_kota', 'booth_shg'].includes(current.id)) current.products = next.products;
+    });
+    persist('media');
+    persist('booths');
   }
+  localStorage.setItem('ve:craftPhotos', '1');
 }
 
 export function createLocalBackend(): Backend {
@@ -117,7 +152,7 @@ export function createLocalBackend(): Backend {
         (p: any) => p.email.toLowerCase() === email.trim().toLowerCase(),
       ) as Profile | undefined;
       const pw = JSON.parse(localStorage.getItem(PW_KEY) || '{}');
-      if (!prof || (pw[prof.email.toLowerCase()] && pw[prof.email.toLowerCase()] !== password))
+      if (!prof || !pw[prof.email.toLowerCase()] || pw[prof.email.toLowerCase()] !== password)
         throw new Error('Wrong email or password');
       sessionStorage.setItem(TAB_USER, prof.id);
       return prof;
@@ -156,11 +191,11 @@ export function createLocalBackend(): Backend {
     },
 
     async demoAccounts() {
-      return Object.values(load('profiles')) as Profile[];
+      return (Object.values(load('profiles')) as Profile[]).filter(p => isDemoAccount(p.id));
     },
     async demoLogin(userId) {
       const p = load('profiles')[userId] as Profile;
-      if (!p) throw new Error('Unknown user');
+      if (!p || !isDemoAccount(userId)) throw new Error('Unknown demo account');
       sessionStorage.setItem(TAB_USER, userId);
       return p;
     },

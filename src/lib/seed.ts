@@ -60,6 +60,16 @@ const at = (scene: string, key: string) => {
 };
 const areaOf = (scene: string, key: string) => M[scene].areas[key];
 
+// Compare exact original artwork before updating existing browser demos.
+export const previousPosters = (): Record<string, string> => ({
+  m_welcome: poster('Craft Expo|Virtual 2026', '16 – 18 DECEMBER', '#4c0519', '#be185d', { kicker: 'WELCOME TO' }),
+  m_totem_l: poster('Welcome', 'EXPLORE 60+ CLUSTERS', '#4c0519', '#9f1239', { portrait: true, kicker: 'CRAFT EXPO' }),
+  m_totem_r: poster('Keynote|11:00 AM', 'MAIN AUDITORIUM', '#052e16', '#15803d', { portrait: true, kicker: 'TODAY' }),
+  m_sponsor: poster('Your Sponsor', 'PLATINUM PARTNER', '#0c1e4a', '#0369a1', { kicker: 'POWERED BY' }),
+  m_keynote: poster('The Future of|Indian Handloom', 'KEYNOTE · DR. RAHUL SHARMA', '#1c0a12', '#7f1d3a', { kicker: 'LIVE NOW' }),
+  m_help: poster('How can we help?', 'CHAT WITH OUR TEAM 24×7', '#3b0764', '#be185d', { kicker: 'HELP DESK' }),
+});
+
 export function seedDemo(put: Put) {
   const t = new Date().toISOString();
   const inHours = (h: number) => new Date(Date.now() + h * 3600_000).toISOString();
@@ -70,7 +80,7 @@ export function seedDemo(put: Put) {
     tagline: 'India’s handloom & handicraft clusters – live, interactive, from anywhere',
     brandColor: '#be185d',
     startSceneId: 'lobby',
-    heroImageUrl: '/demo/scenes/lobby.jpg',
+    heroImageUrl: '/demo/craft/loom.jpg',
     requireApproval: false,
     allowSelfRegister: true,
     privacyNotice:
@@ -91,7 +101,6 @@ export function seedDemo(put: Put) {
       { q: 'Why do I get “Are you still listening?” pop-ups?', a: 'They confirm attendance for certificates. Just click “Yes, I’m here”.' },
       { q: 'How do I get my certificate?', a: 'After a session ends, open your profile menu (top right) → Certificate.' },
     ],
-    socialLinks: { website: 'https://example.com', instagram: 'https://instagram.com', linkedin: 'https://linkedin.com', youtube: 'https://youtube.com' },
     interestOptions: ['Handloom', 'Silk', 'Cotton', 'Exports', 'Retail', 'E-commerce', 'Design', 'Sustainability', 'Women entrepreneurs', 'Government schemes', 'Wholesale', 'Home décor'],
     loungeTables: 8,
     tableSeats: 6,
@@ -101,13 +110,13 @@ export function seedDemo(put: Put) {
   // ---------- media ----------
   const media: MediaItem[] = [
     { id: 'm_promo', name: 'Promo loop (video)', kind: 'video', url: '/demo/promo.mp4', tags: ['video', 'lobby'], createdAt: t },
-    { id: 'm_welcome', name: 'Welcome poster', kind: 'image', url: poster('Craft Expo|Virtual 2026', '16 – 18 DECEMBER', '#4c0519', '#be185d', { kicker: 'WELCOME TO' }), tags: ['lobby'], createdAt: t },
-    { id: 'm_totem_l', name: 'Totem – Welcome', kind: 'image', url: poster('Welcome', 'EXPLORE 60+ CLUSTERS', '#4c0519', '#9f1239', { portrait: true, kicker: 'CRAFT EXPO' }), tags: ['lobby'], createdAt: t },
-    { id: 'm_totem_r', name: 'Totem – Keynote', kind: 'image', url: poster('Keynote|11:00 AM', 'MAIN AUDITORIUM', '#052e16', '#15803d', { portrait: true, kicker: 'TODAY' }), tags: ['lobby'], createdAt: t },
-    { id: 'm_sponsor', name: 'Sponsor poster', kind: 'image', url: poster('Your Sponsor', 'PLATINUM PARTNER', '#0c1e4a', '#0369a1', { kicker: 'POWERED BY' }), tags: ['sponsor'], createdAt: t },
-    { id: 'm_keynote', name: 'Keynote stage poster', kind: 'image', url: poster('The Future of|Indian Handloom', 'KEYNOTE · DR. RAHUL SHARMA', '#1c0a12', '#7f1d3a', { kicker: 'LIVE NOW' }), tags: ['auditorium'], createdAt: t },
+    { id: 'm_welcome', name: 'Welcome poster', kind: 'image', url: poster('Craft Expo|Virtual 2026', 'INDIAN HANDLOOM & CRAFTS', '#4c0519', '#be185d', { kicker: 'WELCOME TO' }), tags: ['lobby'], createdAt: t },
+    { id: 'm_totem_l', name: 'Totem – Welcome', kind: 'image', url: poster('Welcome', 'EXPLORE THE EXPO', '#4c0519', '#9f1239', { portrait: true, kicker: 'CRAFT EXPO' }), tags: ['lobby'], createdAt: t },
+    { id: 'm_totem_r', name: 'Totem – Keynote', kind: 'image', url: poster('Opening|Keynote', 'MAIN AUDITORIUM', '#052e16', '#15803d', { portrait: true, kicker: 'TODAY' }), tags: ['lobby'], createdAt: t },
+    { id: 'm_sponsor', name: 'Sponsor poster', kind: 'image', url: poster('Craft Collective', 'PLATINUM PARTNER', '#0c1e4a', '#0369a1', { kicker: 'POWERED BY' }), tags: ['sponsor'], createdAt: t },
+    { id: 'm_keynote', name: 'Keynote stage poster', kind: 'image', url: poster('The Future of|Indian Handloom', 'KEYNOTE · DR. RAHUL SHARMA', '#1c0a12', '#7f1d3a', { kicker: 'KEYNOTE' }), tags: ['auditorium'], createdAt: t },
     { id: 'm_lounge', name: 'Lounge screen', kind: 'image', url: poster('Meet. Talk.|Collaborate.', 'NETWORKING TABLES OPEN', '#1e3b32', '#0f766e', { kicker: 'NETWORKING LOUNGE' }), tags: ['lounge'], createdAt: t },
-    { id: 'm_help', name: 'Help desk screen', kind: 'image', url: poster('How can we help?', 'CHAT WITH OUR TEAM 24×7', '#3b0764', '#be185d', { kicker: 'HELP DESK' }), tags: ['helpdesk'], createdAt: t },
+    { id: 'm_help', name: 'Help desk screen', kind: 'image', url: poster('How can we help?', 'CHAT WITH OUR TEAM', '#3b0764', '#be185d', { kicker: 'HELP DESK' }), tags: ['helpdesk'], createdAt: t },
     { id: 'm_kiosk_b', name: 'Kiosk – Brochures', kind: 'image', url: poster('Brochures', 'DOWNLOAD & SAVE', '#2e1065', '#6d28d9'), tags: ['resource'], createdAt: t },
     { id: 'm_kiosk_v', name: 'Kiosk – Videos', kind: 'image', url: poster('Video Library', 'WATCH ON DEMAND', '#0c1e4a', '#4338ca'), tags: ['resource'], createdAt: t },
     { id: 'm_b1', name: 'Banarasi Handloom – brochure', kind: 'pdf', url: '/demo/brochure-banarasi.pdf', tags: ['brochure'], createdAt: t },
@@ -209,16 +218,16 @@ export function seedDemo(put: Put) {
     {
       id: 'booth_banarasi', name: 'Banarasi Handloom Cluster', tagline: 'Varanasi, Uttar Pradesh',
       description: 'Pure silk Banarasi sarees with zari work, handwoven by master weavers. Wholesale & custom orders, GI-tagged.',
-      bannerUrl: media[12].url,
+      bannerUrl: '/demo/craft/silk.jpg',
       brochureIds: ['m_b1'], videoIds: ['m_promo'],
       products: [
-        { id: 'p1', name: 'Katan Silk Saree', price: '₹ 18,500', imageUrl: media[12].url, description: 'Handwoven, real zari' },
-        { id: 'p2', name: 'Organza Dupatta', price: '₹ 4,200', imageUrl: media[12].url, description: 'Lightweight, festive' },
+        { id: 'p1', name: 'Katan Silk Saree', price: '₹ 18,500', imageUrl: '/demo/craft/silk.jpg', description: 'Handwoven, real zari' },
+        { id: 'p2', name: 'Organza Dupatta', price: '₹ 4,200', imageUrl: '/demo/craft/organza.jpg', description: 'Lightweight, festive' },
       ],
     },
-    { id: 'booth_chanderi', name: 'Chanderi Handloom Cluster', tagline: 'Madhya Pradesh', bannerUrl: media[13].url, description: 'Lightweight Chanderi cotton-silk with traditional butis.', brochureIds: ['m_b2'], videoIds: [], products: [{ id: 'p3', name: 'Chanderi Saree', price: '₹ 6,800', imageUrl: media[13].url }] },
-    { id: 'booth_kota', name: 'Kota Doria Cluster', tagline: 'Rajasthan', bannerUrl: media[14].url, description: 'Fine chequered khat weave from Kaithoon.', brochureIds: [], videoIds: [], products: [] },
-    { id: 'booth_shg', name: 'Samarth Self Help Group', tagline: 'Women artisans', bannerUrl: media[15].url, description: 'Embroidery, home textiles and gifting by 120 women artisans.', brochureIds: [], videoIds: [], products: [] },
+    { id: 'booth_chanderi', name: 'Chanderi Handloom Cluster', tagline: 'Madhya Pradesh', bannerUrl: '/demo/craft/chanderi.jpg', description: 'Lightweight Chanderi cotton-silk with traditional butis.', brochureIds: ['m_b2'], videoIds: [], products: [{ id: 'p3', name: 'Chanderi Saree', price: '₹ 6,800', imageUrl: '/demo/craft/chanderi.jpg' }] },
+    { id: 'booth_kota', name: 'Kota Doria Cluster', tagline: 'Rajasthan', bannerUrl: '/demo/craft/kota.jpg', description: 'Fine chequered khat weave from Kaithoon.', brochureIds: [], videoIds: [], products: [{ id: 'p4', name: 'Kota Doria Saree', price: '₹ 3,600', imageUrl: '/demo/craft/kota.jpg', description: 'Teal khat weave with a gold border' }] },
+    { id: 'booth_shg', name: 'Samarth Self Help Group', tagline: 'Women artisans', bannerUrl: '/demo/craft/cushion.jpg', description: 'Embroidery, home textiles and gifting by 120 women artisans.', brochureIds: [], videoIds: [], products: [{ id: 'p5', name: 'Embroidered Cushion Cover', price: '₹ 950', imageUrl: '/demo/craft/cushion.jpg', description: 'Floral embroidery on cotton' }] },
   ];
   booths.forEach((b) => put('booths', b));
 

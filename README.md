@@ -19,7 +19,11 @@ npm run dev      # open http://localhost:5173
 ```
 
 With no `.env`, the app runs in **demo mode**: data stays in your browser.
-Use the quick-login buttons on the login page and **open several tabs** (e.g. Super Admin, Dr. Rahul (speaker), Priya, Amit) to test:
+Select **Enter as attendee** for a short demo. Open Exhibition Zone → Banarasi Handloom → View products → Enquire. Choose a product, submit the form and check the enquiry in the exhibitor account. The six AI-generated photos in `public/demo/craft` and all prices illustrate a sample catalogue.
+
+[Entrance preview](docs/preview/entrance.jpg) · [Mobile booth preview](docs/preview/mobile-booth.jpg)
+
+Use **Explore other roles** and **open several tabs** (e.g. Super Admin, Dr. Rahul (speaker), Priya, Amit) to test:
 
 - Admin → *Live overview*: see people move between zones in real time, ping someone, send an announcement / move everyone to the keynote.
 - Admin → *Sessions* → **Go live**, then attendees open the Auditorium → *Join live session*.

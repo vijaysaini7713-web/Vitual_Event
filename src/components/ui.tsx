@@ -159,6 +159,7 @@ export function Tabs<T extends string>({ value, onChange, tabs, dark }: { value:
       {tabs.map((t) => (
         <button
           key={t.id}
+          type="button"
           onClick={() => onChange(t.id)}
           className={cx(
             'flex-1 rounded-lg px-2 py-1.5 text-xs font-medium transition',
