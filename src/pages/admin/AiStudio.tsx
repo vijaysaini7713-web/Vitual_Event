@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { backend } from '../../lib/backend';
 import { useApp, useCollection, useResolvedUrl } from '../../lib/hooks';
 import { buildImagePrompt, sizeForCorners, STYLE_PRESETS, type ImageTarget } from '../../lib/ai';
+import { freeImageGapSeconds, getImageKey, setImageKey } from '../../lib/aiFree';
 import type { MediaItem } from '../../lib/types';
 import { nowIso, uid } from '../../lib/util';
 import { Badge, Button, cx, Field, inputCls, toast } from '../../components/ui';
@@ -31,6 +32,7 @@ export default function AiStudio() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [running, setRunning] = useState(false);
   const [custom, setCustom] = useState('');
+  const [imgKey, setImgKey] = useState(getImageKey());
 
   const style = STYLE_PRESETS.find((p) => p.id === preset)?.prompt ?? '';
   const fullTheme = [theme, style].filter(Boolean).join(', ');
@@ -188,7 +190,11 @@ export default function AiStudio() {
               <Button disabled={running || !picked.size} onClick={() => run(targets.filter((t) => picked.has(t.key)))}>
                 {running ? <Loader2 size={16} className="animate-spin" /> : <Wand2 size={16} />} Create {picked.size || ''} image{picked.size === 1 ? '' : 's'}
               </Button>
-              {free && picked.size > 0 && <span className="text-xs text-neutral-500">About {Math.ceil((picked.size * 17) / 60)} min with the free image service (one image every ~15 s).</span>}
+              {free && picked.size > 0 && (
+                <span className="text-xs text-neutral-500">
+                  About {Math.max(1, Math.ceil((picked.size * (freeImageGapSeconds() + 8)) / 60))} min{imgKey ? '' : ' with the free image service (one image every ~45 s). Keep this page open.'}
+                </span>
+              )}
             </div>
           </Card>
 
@@ -227,6 +233,21 @@ export default function AiStudio() {
               </div>
             ))}
           </div>
+          {free && (
+            <Field label="Image key (optional, removes the wait)" hint="Free key from enter.pollinations.ai – saved only in this browser.">
+              <input
+                className={inputCls}
+                type="password"
+                autoComplete="off"
+                value={imgKey}
+                onChange={(e) => {
+                  setImgKey(e.target.value);
+                  setImageKey(e.target.value);
+                }}
+                placeholder="pk_… or sk_…"
+              />
+            </Field>
+          )}
           <p className="text-[11px] leading-4 text-neutral-500">
             {free
               ? 'Demo uses a free public image service (no key, slower). With Supabase, add an AI key to the “ai” function for faster, higher-quality images.'
