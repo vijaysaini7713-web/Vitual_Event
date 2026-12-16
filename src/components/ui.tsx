@@ -1,5 +1,8 @@
 import { X } from 'lucide-react';
-import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+
+// Escape closes only the top-most open modal
+const modalStack: string[] = [];
 import { colorFor, initials } from '../lib/util';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
@@ -41,6 +44,7 @@ export function Modal({
   children,
   wide,
   dark,
+  z = 'z-50',
 }: {
   open: boolean;
   onClose: () => void;
@@ -48,16 +52,30 @@ export function Modal({
   children: ReactNode;
   wide?: boolean | 'xl';
   dark?: boolean;
+  z?: string;
 }) {
+  const id = useId();
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     if (!open) return;
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    modalStack.push(id);
+    const k = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && modalStack[modalStack.length - 1] === id) {
+        e.stopImmediatePropagation();
+        closeRef.current();
+      }
+    };
     window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [open, onClose]);
+    return () => {
+      window.removeEventListener('keydown', k);
+      const i = modalStack.lastIndexOf(id);
+      if (i >= 0) modalStack.splice(i, 1);
+    };
+  }, [open, id]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 backdrop-blur-sm" onMouseDown={onClose}>
+    <div className={cx('fixed inset-0 flex items-center justify-center bg-black/60 p-3 backdrop-blur-sm', z)} onMouseDown={onClose}>
       <div
         onMouseDown={(e) => e.stopPropagation()}
         className={cx(

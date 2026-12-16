@@ -2,7 +2,10 @@ import { Plus, Save, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { backend } from '../../lib/backend';
-import { useApp, useCollection } from '../../lib/hooks';
+import { useApp, useCollection, usePresence } from '../../lib/hooks';
+import { Avatar } from '../../components/ui';
+import { nowIso } from '../../lib/util';
+import { Hand } from 'lucide-react';
 import type { Booth, Product } from '../../lib/types';
 import { uid } from '../../lib/util';
 import { MediaPicker, MediaThumb } from '../../components/MediaPicker';
@@ -82,6 +85,7 @@ export function BoothEditor({ boothId }: { boothId?: string }) {
   if (!b) return <div className="p-8 text-neutral-500">Loading booth…</div>;
   const admin = me?.role === 'superadmin';
   const logoItem = media.find((m) => m.url === b.logoUrl);
+  const bannerItem = media.find((m) => m.url === b.bannerUrl);
   const setP = (i: number, p: Partial<Product>) => setB({ ...b, products: b.products.map((x, j) => (j === i ? { ...x, ...p } : x)) });
 
   const save = async () => {
@@ -104,11 +108,13 @@ export function BoothEditor({ boothId }: { boothId?: string }) {
         <Button onClick={save}><Save size={15} /> Save</Button>
       </PageHeader>
       <div className="grid gap-6 p-6 xl:grid-cols-2">
+        <LiveVisitors boothId={b.id} boothName={b.name} />
         <Card className="space-y-3 p-5">
           <Field label="Booth name"><input className={inputCls} value={b.name} onChange={(e) => setB({ ...b, name: e.target.value })} /></Field>
           <Field label="Tagline"><input className={inputCls} value={b.tagline ?? ''} onChange={(e) => setB({ ...b, tagline: e.target.value })} /></Field>
           <Field label="About"><textarea rows={5} className={inputCls} value={b.description ?? ''} onChange={(e) => setB({ ...b, description: e.target.value })} /></Field>
           <Field label="Logo"><MediaPicker value={logoItem?.id} kinds={['image']} onChange={(m) => setB({ ...b, logoUrl: m?.url })} /></Field>
+          <Field label="Banner image (top of the booth window)"><MediaPicker value={bannerItem?.id} fallbackUrl={b.bannerUrl} kinds={['image']} onChange={(m) => setB({ ...b, bannerUrl: m?.url })} /></Field>
         </Card>
         <Card className="space-y-4 p-5">
           <Field label="Company brochures (PDF)"><IdList ids={b.brochureIds} kinds={['pdf']} label="brochure" onChange={(brochureIds) => setB({ ...b, brochureIds })} /></Field>
@@ -135,5 +141,43 @@ export function BoothEditor({ boothId }: { boothId?: string }) {
         </Card>
       </div>
     </div>
+  );
+}
+
+/** Who is inside this booth right now – exhibitors can greet them instantly. */
+function LiveVisitors({ boothId, boothName }: { boothId: string; boothName: string }) {
+  const { me } = useApp();
+  const presence = usePresence();
+  const [events] = useCollection('events');
+  const visitors = presence.filter((p) => p.location === `booth:${boothId}`);
+  const today = new Set(events.filter((e) => e.type === 'open_booth' && e.targetId === boothId && e.at.slice(0, 10) === nowIso().slice(0, 10)).map((e) => e.userId)).size;
+  const sayHi = async (userId: string, name: string) => {
+    if (!me) return;
+    await backend.put('chat', {
+      id: uid('c_'), room: `booth:${boothId}:${userId}`, userId: me.id, name: me.name, role: me.role, createdAt: nowIso(),
+      text: `Hi ${name.split(' ')[0]}! 👋 I'm ${me.name.split(' ')[0]} from ${boothName}. How can I help you?`,
+    });
+    toast(`Message sent to ${name} – continue in Visitor chats`, 'success');
+  };
+  return (
+    <Card className="p-5 xl:col-span-2">
+      <div className="mb-3 flex items-center gap-2">
+        <span className="relative flex h-2.5 w-2.5"><span className="absolute h-full w-full animate-ping rounded-full bg-emerald-400" /><span className="relative h-2.5 w-2.5 rounded-full bg-emerald-500" /></span>
+        <div className="flex-1 font-semibold">Visitors at your booth right now ({visitors.length})</div>
+        <span className="text-xs text-neutral-500">{today} unique visitors today</span>
+      </div>
+      {!visitors.length ? <div className="text-sm text-neutral-400">Nobody inside right now. Visitors appear here live the moment they open your booth.</div> : (
+        <div className="flex flex-wrap gap-2">
+          {visitors.map((v) => (
+            <div key={v.userId} className="flex items-center gap-2 rounded-full border py-1 pl-1 pr-1.5">
+              <Avatar name={v.name} id={v.userId} size={28} />
+              <span className="text-sm">{v.name}</span>
+              <span className="text-xs text-neutral-400">{v.company}</span>
+              <Button size="sm" variant="success" onClick={() => sayHi(v.userId, v.name)}><Hand size={13} /> Say hi</Button>
+            </div>
+          ))}
+        </div>
+      )}
+    </Card>
   );
 }

@@ -99,7 +99,7 @@ $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['ve_cards','ve_connections','ve_meetings','ve_quizzes','ve_quiz_responses','ve_poster_votes']
+  foreach t in array array['ve_cards','ve_connections','ve_meetings','ve_quizzes','ve_quiz_responses','ve_poster_votes','ve_events','ve_saved']
   loop
     begin
       execute format('alter publication supabase_realtime add table public.%I', t);

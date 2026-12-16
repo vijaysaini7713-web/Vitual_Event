@@ -5,6 +5,9 @@ import type { PresenceState } from '../../lib/types';
 import { fmtDuration } from '../../lib/util';
 import { Avatar, Badge, Button, cx, Empty, Field, inputCls, toast } from '../../components/ui';
 import { Card, PageHeader } from './AdminApp';
+import { describe } from './Users';
+import type { ActivityEvent, Profile } from '../../lib/types';
+import { fmtTime } from '../../lib/util';
 import { announce, sendCommand } from './actions';
 
 const statusBadge = (s: PresenceState) =>
@@ -47,6 +50,9 @@ export default function Overview() {
   const [sessions] = useCollection('sessions');
   const [profiles] = useCollection('profiles');
   const [leads] = useCollection('leads');
+  const [booths] = useCollection('booths');
+  const [events] = useCollection('events');
+  const [media] = useCollection('media');
   const [zone, setZone] = useState<string | null>(null);
   const [msg, setMsg] = useState({ text: '', target: '', force: false });
 
@@ -54,9 +60,11 @@ export default function Overview() {
     const list = [
       ...scenes.sort((a, b) => a.navOrder - b.navOrder).map((s) => ({ key: s.id, name: s.name })),
       ...sessions.map((s) => ({ key: `stage:${s.id}`, name: `🎤 ${s.title}` })),
+      ...booths.map((b) => ({ key: `booth:${b.id}`, name: `🏪 ${b.name}` })),
+      ...Array.from({ length: 12 }, (_, i) => ({ key: `table:${i + 1}`, name: `☕ Table ${i + 1}` })),
     ];
-    return list.map((z) => ({ ...z, people: presence.filter((p) => p.location === z.key) }));
-  }, [scenes, sessions, presence]);
+    return list.map((z) => ({ ...z, people: presence.filter((p) => p.location === z.key) })).filter((z) => !z.key.startsWith('table:') && !z.key.startsWith('booth:') || z.people.length > 0);
+  }, [scenes, sessions, booths, presence]);
 
   const attendees = presence.filter((p) => p.role === 'attendee' || p.role === 'exhibitor');
   const stats = [
@@ -153,6 +161,8 @@ export default function Overview() {
             </div>
           </Card>
 
+          <div className="space-y-6">
+          <ActivityFeed events={events} profiles={profiles} names={new Map<string, string>([...scenes.map((s) => [s.id, s.name] as const), ...booths.map((b) => [b.id, b.name] as const), ...sessions.map((s) => [s.id, s.title] as const), ...media.map((m) => [m.id, m.name] as const)])} />
           <Card className="h-max">
             <div className="flex items-center gap-2 border-b px-4 py-3 font-semibold">
               <Megaphone size={17} /> Announcement / move people
@@ -183,8 +193,35 @@ export default function Overview() {
               </Button>
             </div>
           </Card>
+          </div>
         </div>
       </div>
     </div>
+  );
+}
+
+function ActivityFeed({ events, profiles, names }: { events: ActivityEvent[]; profiles: Profile[]; names: Map<string, string> }) {
+  const who = new Map(profiles.map((p) => [p.id, p.name]));
+  const list = [...events].filter((e) => e.type !== 'scene_leave' && e.type !== 'chat').sort((a, b) => b.at.localeCompare(a.at)).slice(0, 14);
+  return (
+    <Card>
+      <div className="flex items-center gap-2 border-b px-4 py-3 font-semibold">
+        <span className="relative flex h-2.5 w-2.5"><span className="absolute h-full w-full animate-ping rounded-full bg-emerald-400" /><span className="relative h-2.5 w-2.5 rounded-full bg-emerald-500" /></span>
+        Live activity
+      </div>
+      {!list.length ? <Empty>Activity appears here as people move around.</Empty> : (
+        <ul className="max-h-80 divide-y overflow-auto">
+          {list.map((e) => (
+            <li key={e.id} className="flex items-start gap-2 px-4 py-2 text-sm">
+              <Avatar name={who.get(e.userId) ?? '?'} id={e.userId} size={24} />
+              <div className="min-w-0 flex-1">
+                <b className="font-medium">{who.get(e.userId) ?? 'Someone'}</b> <span className="text-neutral-600">{describe(e, names).replace(/^./, (c) => c.toLowerCase())}</span>
+                <div className="text-[11px] text-neutral-400">{fmtTime(e.at)}</div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }

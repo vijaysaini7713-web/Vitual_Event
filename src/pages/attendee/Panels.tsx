@@ -1,8 +1,8 @@
-import { FileText, MessageCircle, Package, PlayCircle, Send, Trophy } from 'lucide-react';
+import { CalendarPlus, FileText, MessageCircle, Package, PlayCircle, Send, Trophy } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { backend } from '../../lib/backend';
 import type { LeaderRow } from '../../lib/backend/types';
-import { useApp, useCollection, useResolvedUrl } from '../../lib/hooks';
+import { useApp, useCollection, usePresence, useResolvedUrl } from '../../lib/hooks';
 import { track } from '../../lib/tracker';
 import type { Booth, MediaItem } from '../../lib/types';
 import { nowIso, uid } from '../../lib/util';
@@ -22,12 +22,12 @@ function Thumb({ item }: { item: MediaItem }) {
   );
 }
 
-export function MediaGrid({ items, onOpen }: { items: MediaItem[]; onOpen: (m: MediaItem) => void }) {
+export function MediaGrid({ items, onOpen }: { items: MediaItem[]; onOpen: (m: MediaItem, list?: MediaItem[]) => void }) {
   if (!items.length) return <Empty>Nothing here yet.</Empty>;
   return (
     <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3">
       {items.map((m) => (
-        <button key={m.id} onClick={() => onOpen(m)} className="group overflow-hidden rounded-xl border border-neutral-200 text-left hover:shadow-lg">
+        <button key={m.id} onClick={() => onOpen(m, items)} className="group overflow-hidden rounded-xl border border-neutral-200 text-left hover:shadow-lg">
           <div className="relative aspect-video overflow-hidden">
             <Thumb item={m} />
             {m.kind === 'video' && <PlayCircle className="absolute inset-0 m-auto text-white drop-shadow-lg" size={40} />}
@@ -39,7 +39,7 @@ export function MediaGrid({ items, onOpen }: { items: MediaItem[]; onOpen: (m: M
   );
 }
 
-export function LibraryPanel({ tag, title, onClose, onOpen }: { tag?: string; title?: string; onClose: () => void; onOpen: (m: MediaItem) => void }) {
+export function LibraryPanel({ tag, title, onClose, onOpen }: { tag?: string; title?: string; onClose: () => void; onOpen: (m: MediaItem, list?: MediaItem[]) => void }) {
   const [media] = useCollection('media');
   const items = useMemo(
     () => media.filter((m) => (tag === 'video' ? m.kind === 'video' : tag === 'brochure' ? m.kind === 'pdf' || m.tags.includes('brochure') : !tag || m.tags.includes(tag))),
@@ -52,11 +52,15 @@ export function LibraryPanel({ tag, title, onClose, onOpen }: { tag?: string; ti
   );
 }
 
-export function BoothPanel({ booth, onClose, onOpen }: { booth: Booth; onClose: () => void; onOpen: (m: MediaItem) => void }) {
+export function BoothPanel({ booth, onClose, onOpen, initialTab }: { booth: Booth; onClose: () => void; onOpen: (m: MediaItem, list?: MediaItem[]) => void; initialTab?: 'chat' | 'meet' }) {
   const { me } = useApp();
   const [media] = useCollection('media');
-  const [tab, setTab] = useState<'about' | 'brochures' | 'videos' | 'products' | 'lead' | 'chat' | 'meet'>('about');
+  const [tab, setTab] = useState<'about' | 'brochures' | 'videos' | 'products' | 'lead' | 'chat' | 'meet'>(initialTab ?? 'about');
   const logo = useResolvedUrl(booth.logoUrl);
+  const banner = useResolvedUrl(booth.bannerUrl);
+  const presence = usePresence();
+  const repsOnline = presence.filter((p) => p.boothId === booth.id);
+  const visitors = presence.filter((p) => p.location === `booth:${booth.id}`).length;
   const byId = new Map(media.map((m) => [m.id, m]));
   const brochures = booth.brochureIds.map((i) => byId.get(i)).filter(Boolean) as MediaItem[];
   const videos = booth.videoIds.map((i) => byId.get(i)).filter(Boolean) as MediaItem[];
@@ -86,27 +90,36 @@ export function BoothPanel({ booth, onClose, onOpen }: { booth: Booth; onClose: 
   ].filter((t) => !(t.id === 'brochures' && !brochures.length) && !(t.id === 'videos' && !videos.length) && !(t.id === 'products' && !booth.products.length));
 
   return (
-    <Modal
-      open
-      onClose={onClose}
-      wide
-      title={
-        <div className="flex items-center gap-3">
-          {logo ? <img src={logo} className="h-9 w-9 rounded object-contain" alt="" /> : <Avatar name={booth.name} id={booth.id} size={36} />}
-          <div>
-            <div>{booth.name}</div>
-            {booth.tagline && <div className="text-xs font-normal text-neutral-500">{booth.tagline}</div>}
+    <Modal open onClose={onClose} wide title={<span className="text-sm text-neutral-500">Booth</span>}>
+      <div className="relative h-40 overflow-hidden bg-neutral-900 sm:h-48">
+        {banner && <img src={banner} alt="" className="absolute inset-0 h-full w-full object-cover opacity-90" />}
+        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/60 to-black/10" />
+        <div className="absolute inset-x-0 bottom-0 flex items-end gap-3 p-4 text-white">
+          {logo ? <img src={logo} className="h-14 w-14 rounded-xl bg-white object-contain p-1 shadow-lg" alt="" /> : <span className="rounded-xl ring-2 ring-white/60"><Avatar name={booth.name} id={booth.id} size={56} /></span>}
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-xl font-semibold">{booth.name}</div>
+            <div className="truncate text-sm text-white/70">{booth.tagline}</div>
+          </div>
+          <div className="flex flex-col items-end gap-1 text-xs">
+            {repsOnline.length ? (
+              <span className="flex items-center gap-1.5 rounded-full bg-emerald-500/90 px-2.5 py-1 font-semibold"><i className="h-2 w-2 animate-pulse rounded-full bg-white" /> {repsOnline[0].name.split(' ')[0]} is online</span>
+            ) : (
+              <span className="rounded-full bg-white/15 px-2.5 py-1">Representative away – leave a message</span>
+            )}
+            {visitors > 1 && <span className="rounded-full bg-white/15 px-2.5 py-1">{visitors} visiting now</span>}
           </div>
         </div>
-      }
-    >
+      </div>
       <div className="sticky top-0 z-10 bg-white p-3">
         <Tabs value={tab} onChange={setTab} tabs={tabs} />
       </div>
       {tab === 'about' && (
         <div className="space-y-4 p-5">
           <p className="whitespace-pre-wrap text-sm text-neutral-700">{booth.description || 'Welcome to our booth!'}</p>
-          <div className="grid gap-2 sm:grid-cols-3">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Button variant="outline" onClick={() => setTab('meet')}>
+              <CalendarPlus size={15} /> Book a meeting
+            </Button>
             <Button variant="outline" onClick={() => setTab('lead')}>
               <Send size={15} /> Lead form for purchase
             </Button>

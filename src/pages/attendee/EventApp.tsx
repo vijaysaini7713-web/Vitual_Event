@@ -46,13 +46,28 @@ export default function EventApp() {
   const media = useMediaMap();
   const presence = usePresence();
 
+  // preload every zone so switching feels instant
+  useEffect(() => {
+    scenes.forEach((s) => {
+      if (s.backgroundKind === 'image' && s.backgroundUrl && !s.backgroundUrl.startsWith('idb:')) {
+        const img = new Image();
+        img.src = s.backgroundUrl;
+      }
+    });
+  }, [scenes.length]);
   const navScenes = useMemo(() => scenes.filter((s) => s.inNav).sort((a, b) => a.navOrder - b.navOrder), [scenes]);
   const sceneId = routeScene ?? settings?.startSceneId ?? navScenes[0]?.id;
   const scene = scenes.find((s) => s.id === sceneId) ?? navScenes[0];
   const liveSession = sessions.find((s) => s.status === 'live');
 
-  const [viewer, setViewer] = useState<MediaItem | null>(null);
+  const [viewer, setViewerState] = useState<{ item: MediaItem; list?: MediaItem[] } | null>(null);
+  const setViewer = (m: MediaItem | null, list?: MediaItem[]) => setViewerState(m ? { item: m, list } : null);
+  const openMedia = (m: MediaItem, list?: MediaItem[]) => {
+    setViewer(m, list);
+    track('open_media', { targetId: m.id, sceneId: scene?.id });
+  };
   const [booth, setBooth] = useState<string | null>(null);
+  const [boothTab, setBoothTab] = useState<'chat' | 'meet' | undefined>();
   const [library, setLibrary] = useState<{ tag?: string; title?: string } | null>(null);
   const [chat, setChat] = useState<null | 'lounge' | 'helpdesk'>(null);
   const [board, setBoard] = useState(false);
@@ -87,7 +102,20 @@ export default function EventApp() {
     const u3 = backend.subscribe('quizzes', (c) => {
       if (c.kind === 'upsert' && c.item.status === 'open') toast(`📝 New ${c.item.kind}: ${c.item.title}`, 'info', { label: 'Take it', onClick: () => setHub('quiz') });
     });
-    return () => { u1(); u2(); u3(); };
+    const u4 = backend.subscribe('chat', (c) => {
+      if (c.kind !== 'upsert') return;
+      const m = c.item;
+      if (m.userId === me.id || m.createdAt < since) return;
+      if (m.room.startsWith('booth:') && m.room.endsWith(`:${me.id}`)) {
+        const bid = m.room.split(':')[1];
+        toast(`💬 ${m.name}: ${m.text.slice(0, 60)}`, 'info', { label: 'Reply', onClick: () => { setBoothTab('chat'); setBooth(bid); } });
+      } else if (m.room.startsWith('dm:') && m.room.includes(me.id)) {
+        toast(`💬 ${m.name}: ${m.text.slice(0, 60)}`, 'info', { label: 'Open', onClick: () => setHub('people') });
+      } else if (m.room === `helpdesk:${me.id}`) {
+        toast(`🛟 Help desk: ${m.text.slice(0, 60)}`, 'info', { label: 'Open', onClick: () => setChat('helpdesk') });
+      }
+    });
+    return () => { u1(); u2(); u3(); u4(); };
   }, [me?.id]);
   const [people, setPeople] = useState(false);
   const [welcome, setWelcome] = useState(() => !sessionStorage.getItem('ve:welcomed'));
@@ -96,7 +124,7 @@ export default function EventApp() {
   const [transition, setTransition] = useState<string | null>(null);
   const lastScene = useRef<{ id: string; at: number } | null>(null);
 
-  const { attention } = useRuntime({ location: table ? `table:${table}` : scene?.id ?? 'lobby' });
+  const { attention } = useRuntime({ location: table ? `table:${table}` : booth ? `booth:${booth}` : scene?.id ?? 'lobby' });
 
   // track scene enter / leave (dwell time) + play transition video
   useEffect(() => {
@@ -187,7 +215,9 @@ export default function EventApp() {
   return (
     <div className="relative h-full w-full overflow-hidden bg-black">
       <div key={scene.id} className="h-full w-full animate-scenein">
-        <SceneCanvas scene={scene} media={media} onAction={onAction} counts={counts} />
+        <div className="h-full w-full motion-safe:animate-ambient">
+          <SceneCanvas scene={scene} media={media} onAction={onAction} counts={counts} />
+        </div>
       </div>
       <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/55 to-transparent" />
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-black/60 to-transparent" />
@@ -319,7 +349,7 @@ export default function EventApp() {
                 )}
               >
                 <Icon size={17} />
-                <span className="whitespace-nowrap">{s.navLabel || s.name}</span>
+                <span className="max-w-[58px] truncate whitespace-nowrap sm:max-w-none">{s.navLabel || s.name}</span>
                 {n > 0 && !active && <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-emerald-400" />}
               </button>
             );
@@ -364,7 +394,7 @@ export default function EventApp() {
         section={hub}
         onSection={setHub}
         onClose={() => setHub(null)}
-        onOpenMedia={(m) => { setViewer(m); track('open_media', { targetId: m.id }); }}
+        onOpenMedia={openMedia}
         onOpenBooth={(id) => { setHub(null); setBooth(id); }}
         onJoinSession={(id) => { setHub(null); goStage(id); }}
         onHelpChat={() => { setHub(null); setChat('helpdesk'); }}
@@ -398,9 +428,9 @@ export default function EventApp() {
         />
       )}
       {transition && <FullVideo url={transition} onDone={() => setTransition(null)} />}
-      <MediaViewer item={viewer} onClose={() => setViewer(null)} />
-      {openBooth && <BoothPanel booth={openBooth} onClose={() => setBooth(null)} onOpen={(m) => { setViewer(m); track('open_media', { targetId: m.id }); }} />}
-      {library && <LibraryPanel {...library} onClose={() => setLibrary(null)} onOpen={(m) => { setViewer(m); track('open_media', { targetId: m.id }); }} />}
+      
+      {openBooth && <BoothPanel key={openBooth.id + (boothTab ?? '')} booth={openBooth} initialTab={boothTab} onClose={() => { setBooth(null); setBoothTab(undefined); }} onOpen={openMedia} />}
+      {library && <LibraryPanel {...library} onClose={() => setLibrary(null)} onOpen={openMedia} />}
       {board && <LeaderboardPanel onClose={() => setBoard(false)} />}
       <Drawer open={!!chat} onClose={() => setChat(null)} title={chat === 'lounge' ? 'Networking Lounge – Group chat' : 'Help Desk'}>
         {chat && me && <Chat room={chat === 'lounge' ? 'lounge' : `helpdesk:${me.id}`} emptyText={chat === 'helpdesk' ? 'Ask us anything – the organiser team will reply here.' : undefined} />}
@@ -417,6 +447,7 @@ export default function EventApp() {
           </ul>
         )}
       </Modal>
+      <MediaViewer item={viewer?.item ?? null} items={viewer?.list} onClose={() => setViewer(null)} />
       <AttentionOverlay attention={attention} max={settings?.attention.maxPings ?? 3} />
     </div>
   );

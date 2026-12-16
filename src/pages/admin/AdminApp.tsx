@@ -17,6 +17,8 @@ import SettingsPage from './Settings';
 import EngagementPage, { MeetingsAdmin } from './Engagement';
 import { Sparkles, CalendarClock } from 'lucide-react';
 import { backend } from '../../lib/backend';
+import { useEffect } from 'react';
+import { isMobile } from '../../lib/util';
 
 export default function AdminApp() {
   const { me, settings, logout } = useApp();
@@ -26,6 +28,14 @@ export default function AdminApp() {
   const pending = profiles.filter((p) => p.status === 'pending').length;
   const staff = isStaff(me?.role);
   const admin = me?.role === 'superadmin';
+  useEffect(() => {
+    if (!me || me.role !== 'exhibitor') return;
+    const h = backend.joinPresence({
+      userId: me.id, name: me.name, role: me.role, company: me.company, location: 'dashboard', status: 'active', pingLevel: 0, hand: false,
+      joinedAt: Date.now(), updatedAt: Date.now(), device: isMobile() ? 'mobile' : 'desktop', boothId: me.boothId,
+    });
+    return () => h.leave();
+  }, [me?.id]);
 
   const links = staff
     ? [

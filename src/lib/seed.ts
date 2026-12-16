@@ -11,7 +11,7 @@ type Put = (col: string, item: { id: string }) => void;
 type Meta = { screens: Record<string, number[][]>; anchors: Record<string, number[]>; areas: Record<string, { x: number; y: number; w: number; h: number }> };
 const M = META as Record<string, Meta>;
 
-export const SEED_VERSION = 3;
+export const SEED_VERSION = 4;
 
 const enc = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -209,15 +209,16 @@ export function seedDemo(put: Put) {
     {
       id: 'booth_banarasi', name: 'Banarasi Handloom Cluster', tagline: 'Varanasi, Uttar Pradesh',
       description: 'Pure silk Banarasi sarees with zari work, handwoven by master weavers. Wholesale & custom orders, GI-tagged.',
+      bannerUrl: media[12].url,
       brochureIds: ['m_b1'], videoIds: ['m_promo'],
       products: [
         { id: 'p1', name: 'Katan Silk Saree', price: '₹ 18,500', imageUrl: media[12].url, description: 'Handwoven, real zari' },
         { id: 'p2', name: 'Organza Dupatta', price: '₹ 4,200', imageUrl: media[12].url, description: 'Lightweight, festive' },
       ],
     },
-    { id: 'booth_chanderi', name: 'Chanderi Handloom Cluster', tagline: 'Madhya Pradesh', description: 'Lightweight Chanderi cotton-silk with traditional butis.', brochureIds: ['m_b2'], videoIds: [], products: [{ id: 'p3', name: 'Chanderi Saree', price: '₹ 6,800', imageUrl: media[13].url }] },
-    { id: 'booth_kota', name: 'Kota Doria Cluster', tagline: 'Rajasthan', description: 'Fine chequered khat weave from Kaithoon.', brochureIds: [], videoIds: [], products: [] },
-    { id: 'booth_shg', name: 'Samarth Self Help Group', tagline: 'Women artisans', description: 'Embroidery, home textiles and gifting by 120 women artisans.', brochureIds: [], videoIds: [], products: [] },
+    { id: 'booth_chanderi', name: 'Chanderi Handloom Cluster', tagline: 'Madhya Pradesh', bannerUrl: media[13].url, description: 'Lightweight Chanderi cotton-silk with traditional butis.', brochureIds: ['m_b2'], videoIds: [], products: [{ id: 'p3', name: 'Chanderi Saree', price: '₹ 6,800', imageUrl: media[13].url }] },
+    { id: 'booth_kota', name: 'Kota Doria Cluster', tagline: 'Rajasthan', bannerUrl: media[14].url, description: 'Fine chequered khat weave from Kaithoon.', brochureIds: [], videoIds: [], products: [] },
+    { id: 'booth_shg', name: 'Samarth Self Help Group', tagline: 'Women artisans', bannerUrl: media[15].url, description: 'Embroidery, home textiles and gifting by 120 women artisans.', brochureIds: [], videoIds: [], products: [] },
   ];
   booths.forEach((b) => put('booths', b));
 

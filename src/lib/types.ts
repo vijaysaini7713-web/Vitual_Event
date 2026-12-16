@@ -218,6 +218,7 @@ export interface Booth {
   tagline?: string;
   description?: string;
   logoUrl?: string;
+  bannerUrl?: string;
   brochureIds: string[];
   videoIds: string[];
   products: Product[];
@@ -408,6 +409,7 @@ export interface PresenceState {
   joinedAt: number;
   updatedAt: number;
   device: 'desktop' | 'mobile';
+  boothId?: string; // exhibitors: the booth they represent
 }
 
 export type LiveMessage =

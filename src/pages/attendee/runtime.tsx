@@ -41,6 +41,7 @@ export function useRuntime(opts: { location: string; sessionId?: string; strict?
       joinedAt: Date.now(),
       updatedAt: Date.now(),
       device: isMobile() ? 'mobile' : 'desktop',
+      boothId: me.boothId,
     });
     handle.current = h;
     return () => {

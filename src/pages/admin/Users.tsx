@@ -9,7 +9,7 @@ import { PageHeader } from './AdminApp';
 
 const ROLES: Role[] = ['attendee', 'speaker', 'exhibitor', 'moderator', 'superadmin'];
 
-const describe = (e: ActivityEvent, names: Map<string, string>) => {
+export const describe = (e: ActivityEvent, names: Map<string, string>) => {
   const n = (id?: string) => (id ? names.get(id) ?? id : '');
   switch (e.type) {
     case 'scene_enter': return `Entered ${n(e.sceneId)}`;
@@ -23,6 +23,17 @@ const describe = (e: ActivityEvent, names: Map<string, string>) => {
     case 'ping_answered': return `Answered ping ✓`;
     case 'went_away': return 'No response → marked Away';
     case 'auto_logout': return 'No response → logged out';
+    case 'quiz_submit': return `Completed a quiz (score ${e.meta?.score ?? 0})`;
+    case 'feedback_submit': return 'Gave feedback';
+    case 'poster_vote': return `Voted for e-poster ${n(e.targetId)}`;
+    case 'connect': return 'Exchanged a business card';
+    case 'meeting_request': return `Requested a meeting with ${n(e.targetId)}`;
+    case 'table_join': return `Sat at networking table ${e.targetId}`;
+    case 'hand_raise': return 'Raised hand in a session';
+    case 'question': return 'Asked a question';
+    case 'poll_vote': return 'Voted in a poll';
+    case 'login': return 'Logged in';
+    case 'logout': return 'Logged out';
     default: return e.type.replace('_', ' ');
   }
 };

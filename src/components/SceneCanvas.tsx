@@ -93,6 +93,9 @@ export function SceneCanvas(p: Props) {
   const bg = useResolvedUrl(scene.backgroundUrl);
   const [drag, setDrag] = useState<null | { kind: 'hs' | 'hsResize' | 'corner'; id: string; idx?: number }>(null);
   const [draft, setDraft] = useState<Scene | null>(null);
+  const [panX, setPanX] = useState(0);
+  const panRef = useRef<{ x: number; start: number } | null>(null);
+  const dragged = useRef(false);
   const s = draft ?? scene;
 
   useEffect(() => {
@@ -104,14 +107,18 @@ export function SceneCanvas(p: Props) {
     return () => ro.disconnect();
   }, []);
 
-  const { W, H } = useMemo(() => {
+  const { W, H, pan } = useMemo(() => {
     const ar = 16 / 9;
-    if (!box.w || !box.h) return { W: 0, H: 0 };
+    if (!box.w || !box.h) return { W: 0, H: 0, pan: false };
     const viewAr = box.w / box.h;
-    const mode = fit === 'auto' ? (viewAr > 1.25 && viewAr < 2.4 ? 'cover' : 'contain') : fit;
-    if ((mode === 'cover') === viewAr > ar) return { W: box.w, H: box.w / ar };
-    return { W: box.h * ar, H: box.h };
-  }, [box, fit]);
+    // phones / portrait: fill the height and let people swipe left-right to look around
+    const mode = fit === 'auto' ? (viewAr < 2.4 ? 'cover' : 'contain') : fit;
+    const panMode = fit === 'auto' && !editable && viewAr < 1.25;
+    if ((mode === 'cover') === viewAr > ar) return { W: box.w, H: box.w / ar, pan: false };
+    return { W: box.h * ar, H: box.h, pan: panMode };
+  }, [box, fit, editable]);
+  const maxPan = pan ? Math.max(0, (W - box.w) / 2) : 0;
+  useEffect(() => setPanX(0), [scene.id]);
 
   const toPct = (e: { clientX: number; clientY: number }): Pt => {
     const r = frame.current!.getBoundingClientRect();
@@ -166,14 +173,40 @@ export function SceneCanvas(p: Props) {
     <div
       ref={wrap}
       className="relative h-full w-full select-none overflow-hidden bg-black"
-      onPointerMove={onMove}
-      onPointerUp={endDrag}
-      onPointerLeave={endDrag}
+      onPointerMove={(e) => {
+        if (panRef.current && pan) {
+          if (Math.abs(e.clientX - panRef.current.start) > 6) dragged.current = true;
+          setPanX(Math.max(-maxPan, Math.min(maxPan, panRef.current.x + (e.clientX - panRef.current.start))));
+          return;
+        }
+        onMove(e);
+      }}
+      onPointerUp={() => {
+        panRef.current = null;
+        endDrag();
+      }}
+      onPointerLeave={() => {
+        panRef.current = null;
+        endDrag();
+      }}
+      onPointerDown={(e) => {
+        dragged.current = false;
+        if (pan && !editable) panRef.current = { x: panX, start: e.clientX };
+      }}
+      onClickCapture={(e) => {
+        // a swipe to look around must not click the screen/touch point under the finger
+        if (dragged.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          dragged.current = false;
+        }
+      }}
+      style={pan ? { touchAction: 'pan-y' } : undefined}
     >
       <div
         ref={frame}
         className="absolute left-1/2 top-1/2"
-        style={{ width: W, height: H, transform: 'translate(-50%,-50%)' }}
+        style={{ width: W, height: H, transform: `translate(calc(-50% + ${panX}px),-50%)`, transition: panRef.current ? 'none' : 'transform .25s ease-out' }}
         onPointerDown={(e) => {
           if (editable && e.target === e.currentTarget) {
             p.onSelect?.(null);
@@ -309,6 +342,11 @@ export function SceneCanvas(p: Props) {
           <div className="pointer-events-none absolute inset-x-0 bottom-6 text-center text-sm text-white/80">Use “Add touch point” or “Add screen” above.</div>
         )}
       </div>
+      {pan && maxPan > 20 && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-24 z-10 flex justify-center">
+          <span className="animate-pulse rounded-full bg-black/60 px-3 py-1 text-xs text-white/90 backdrop-blur">← Swipe to look around →</span>
+        </div>
+      )}
     </div>
   );
 }

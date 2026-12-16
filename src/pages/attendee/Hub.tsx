@@ -109,7 +109,7 @@ export function HubPanel({
   section: HubSection | null;
   onSection: (s: HubSection) => void;
   onClose: () => void;
-  onOpenMedia: (m: MediaItem) => void;
+  onOpenMedia: (m: MediaItem, list?: MediaItem[]) => void;
   onOpenBooth: (id: string) => void;
   onJoinSession: (id: string) => void;
   onHelpChat: () => void;
@@ -426,7 +426,7 @@ function ExhibitorFinder({ onOpenBooth }: { onOpenBooth: (id: string) => void })
 }
 
 // ---------------- briefcase ----------------
-function BriefcaseSection({ onOpen }: { onOpen: (m: MediaItem) => void }) {
+function BriefcaseSection({ onOpen }: { onOpen: (m: MediaItem, list?: MediaItem[]) => void }) {
   const { mine, toggle } = useSaved('media');
   const [media] = useCollection('media');
   const items = mine.map((s) => media.find((m) => m.id === s.targetId)).filter(Boolean) as MediaItem[];
@@ -435,8 +435,8 @@ function BriefcaseSection({ onOpen }: { onOpen: (m: MediaItem) => void }) {
     <div className="space-y-2 p-4">
       {items.map((m) => (
         <div key={m.id} className="flex items-center gap-3 rounded-xl border p-2">
-          <button onClick={() => onOpen(m)}><MediaThumb item={m} className="h-12 w-20 rounded-lg" /></button>
-          <button onClick={() => onOpen(m)} className="min-w-0 flex-1 truncate text-left text-sm font-medium">{m.name}</button>
+          <button onClick={() => onOpen(m, items)}><MediaThumb item={m} className="h-12 w-20 rounded-lg" /></button>
+          <button onClick={() => onOpen(m, items)} className="min-w-0 flex-1 truncate text-left text-sm font-medium">{m.name}</button>
           <Badge color="blue">{m.kind}</Badge>
           <button onClick={() => toggle(m.id)} className="rounded p-1.5 text-neutral-400 hover:bg-red-50 hover:text-red-600" title="Remove"><X size={15} /></button>
         </div>
@@ -617,7 +617,7 @@ function TakeQuiz({ quiz, onDone }: { quiz: Quiz; onDone: () => void }) {
 }
 
 // ---------------- e-posters ----------------
-function PosterSection({ onOpen }: { onOpen: (m: MediaItem) => void }) {
+function PosterSection({ onOpen }: { onOpen: (m: MediaItem, list?: MediaItem[]) => void }) {
   const { me } = useApp();
   const [media] = useCollection('media');
   const [votes] = useCollection('posterVotes');
@@ -633,12 +633,13 @@ function PosterSection({ onOpen }: { onOpen: (m: MediaItem) => void }) {
       track('poster_vote', { targetId: m.id });
     }
   };
+  const sortedPosters = [...posters].sort((a, b) => count(b.id) - count(a.id));
   if (!posters.length) return <Empty>No e-posters yet. Organisers add them in the media library with the tag “poster”.</Empty>;
   return (
     <div className="grid grid-cols-2 gap-3 p-4">
-      {[...posters].sort((a, b) => count(b.id) - count(a.id)).map((m, i) => (
+      {sortedPosters.map((m, i) => (
         <div key={m.id} className="overflow-hidden rounded-2xl border">
-          <button onClick={() => onOpen(m)} className="relative block w-full">
+          <button onClick={() => onOpen(m, sortedPosters)} className="relative block w-full">
             <MediaThumb item={m} className="aspect-[3/4] w-full" />
             {i < 3 && count(m.id) > 0 && <span className="absolute left-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-xs text-white">{['🥇', '🥈', '🥉'][i]} Top voted</span>}
           </button>
