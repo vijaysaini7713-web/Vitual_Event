@@ -1,0 +1,277 @@
+/**
+ * DEMO backend: everything lives in this browser (localStorage + IndexedDB).
+ * Tabs talk to each other with BroadcastChannel, so you can open the admin in one tab
+ * and several attendees in other tabs to see presence, raise-hand, pings etc. live.
+ */
+import { get as idbGet, set as idbSet } from 'idb-keyval';
+import type { Backend, LeaderRow, PresenceHandle, SignUpInput } from './types';
+import type { Change, CollectionName, Collections, LiveMessage, PresenceState, Profile } from '../types';
+import { computeLeaderboard, nowIso, uid } from '../util';
+import { seedDemo } from '../seed';
+
+type Store = Record<string, Record<string, unknown>>;
+const KEY = (c: string) => `ve:${c}`;
+const PW_KEY = 've:pw';
+const TAB_USER = 've:uid';
+
+const dataBus = new BroadcastChannel('ve-data');
+const presenceBus = new BroadcastChannel('ve-presence');
+const liveBus = new BroadcastChannel('ve-live');
+
+const cache: Store = {};
+const subs = new Map<string, Set<(c: Change<any>) => void>>();
+
+function load(col: string) {
+  if (!cache[col]) {
+    try {
+      cache[col] = JSON.parse(localStorage.getItem(KEY(col)) || '{}');
+    } catch {
+      cache[col] = {};
+    }
+  }
+  return cache[col];
+}
+function persist(col: string) {
+  try {
+    localStorage.setItem(KEY(col), JSON.stringify(cache[col] ?? {}));
+  } catch (e) {
+    console.warn('localStorage full?', e);
+  }
+}
+function emit(col: string, change: Change<any>) {
+  subs.get(col)?.forEach((cb) => cb(change));
+}
+dataBus.onmessage = (ev) => {
+  const { col, change } = ev.data as { col: string; change: Change<any> };
+  const store = load(col);
+  if (change.kind === 'delete') delete store[change.item.id];
+  else store[change.item.id] = change.item;
+  emit(col, change);
+};
+
+// ---------- presence ----------
+const others = new Map<string, { state: PresenceState; heard: number }>();
+const presenceSubs = new Set<(s: PresenceState[]) => void>();
+let mine: PresenceState | null = null;
+function presenceList() {
+  const now = Date.now();
+  for (const [k, v] of others) if (now - v.heard > 9000) others.delete(k);
+  const list = [...others.values()].map((v) => v.state);
+  if (mine) list.push(mine);
+  return list;
+}
+function notifyPresence() {
+  const l = presenceList();
+  presenceSubs.forEach((cb) => cb(l));
+}
+presenceBus.onmessage = (ev) => {
+  const m = ev.data as { type: 'state' | 'bye' | 'hello'; state?: PresenceState; userId?: string };
+  if (m.type === 'state' && m.state) {
+    if (mine && m.state.userId === mine.userId) return;
+    others.set(m.state.userId, { state: m.state, heard: Date.now() });
+  } else if (m.type === 'bye' && m.userId) others.delete(m.userId);
+  else if (m.type === 'hello' && mine) presenceBus.postMessage({ type: 'state', state: mine });
+  notifyPresence();
+};
+setInterval(() => {
+  if (mine) presenceBus.postMessage({ type: 'state', state: { ...mine, updatedAt: Date.now() } });
+  notifyPresence();
+}, 3000);
+window.addEventListener('beforeunload', () => {
+  if (mine) presenceBus.postMessage({ type: 'bye', userId: mine.userId });
+});
+
+const objectUrls = new Map<string, string>();
+
+function ensureSeed() {
+  if (!localStorage.getItem(KEY('settings'))) {
+    const put = (col: string, item: { id: string }) => {
+      load(col)[item.id] = item;
+    };
+    seedDemo(put as never);
+    Object.keys(cache).forEach(persist);
+  }
+}
+
+export function createLocalBackend(): Backend {
+  ensureSeed();
+
+  const b: Backend = {
+    mode: 'demo',
+
+    async getSessionUserId() {
+      const id = sessionStorage.getItem(TAB_USER);
+      if (id && load('profiles')[id]) return id;
+      return null;
+    },
+
+    async signIn(email, password) {
+      const prof = Object.values(load('profiles')).find(
+        (p: any) => p.email.toLowerCase() === email.trim().toLowerCase(),
+      ) as Profile | undefined;
+      const pw = JSON.parse(localStorage.getItem(PW_KEY) || '{}');
+      if (!prof || (pw[prof.email.toLowerCase()] && pw[prof.email.toLowerCase()] !== password))
+        throw new Error('Wrong email or password');
+      sessionStorage.setItem(TAB_USER, prof.id);
+      return prof;
+    },
+
+    async signUp(input: SignUpInput) {
+      const email = input.email.trim().toLowerCase();
+      if (Object.values(load('profiles')).some((p: any) => p.email.toLowerCase() === email))
+        throw new Error('This email is already registered. Please sign in.');
+      const settings = load('settings').main as Collections['settings'];
+      const invite = load('invites')[email] as Collections['invites'] | undefined;
+      const prof: Profile = {
+        id: uid('u_'),
+        name: input.name.trim(),
+        email,
+        company: input.company,
+        designation: input.designation,
+        city: input.city,
+        phone: input.phone,
+        role: invite?.role ?? 'attendee',
+        boothId: invite?.boothId,
+        status: invite || !settings?.requireApproval ? 'approved' : 'pending',
+        consentAt: nowIso(),
+        createdAt: nowIso(),
+      };
+      const pw = JSON.parse(localStorage.getItem(PW_KEY) || '{}');
+      pw[email] = input.password;
+      localStorage.setItem(PW_KEY, JSON.stringify(pw));
+      await b.put('profiles', prof);
+      sessionStorage.setItem(TAB_USER, prof.id);
+      return prof;
+    },
+
+    async signOut() {
+      sessionStorage.removeItem(TAB_USER);
+    },
+
+    async demoAccounts() {
+      return Object.values(load('profiles')) as Profile[];
+    },
+    async demoLogin(userId) {
+      const p = load('profiles')[userId] as Profile;
+      if (!p) throw new Error('Unknown user');
+      sessionStorage.setItem(TAB_USER, userId);
+      return p;
+    },
+
+    async list(col) {
+      return Object.values(load(col)) as never;
+    },
+    async get(col, id) {
+      return (load(col)[id] as never) ?? null;
+    },
+    async put(col, item) {
+      const store = load(col);
+      store[(item as { id: string }).id] = item;
+      persist(col);
+      const change: Change<any> = { kind: 'upsert', item };
+      emit(col, change);
+      dataBus.postMessage({ col, change });
+    },
+    async remove(col, id) {
+      const store = load(col);
+      const item = store[id] ?? { id };
+      delete store[id];
+      persist(col);
+      const change: Change<any> = { kind: 'delete', item };
+      emit(col, change);
+      dataBus.postMessage({ col, change });
+    },
+    subscribe(col, cb) {
+      if (!subs.has(col)) subs.set(col, new Set());
+      subs.get(col)!.add(cb as never);
+      return () => subs.get(col)!.delete(cb as never);
+    },
+
+    async setUserAccess(userId, patch) {
+      const p = load('profiles')[userId] as Profile;
+      if (!p) return;
+      const next = { ...p, ...patch, boothId: patch.boothId === null ? undefined : patch.boothId ?? p.boothId };
+      await b.put('profiles', next as Profile);
+    },
+
+    async toggleQuestionVote(qid, userId) {
+      const q = load('questions')[qid] as Collections['questions'];
+      if (!q) return;
+      const up = q.upvotes.includes(userId) ? q.upvotes.filter((u) => u !== userId) : [...q.upvotes, userId];
+      await b.put('questions', { ...q, upvotes: up });
+    },
+
+    async leaderboard(): Promise<LeaderRow[]> {
+      return computeLeaderboard(Object.values(load('events')) as never, Object.values(load('profiles')) as never);
+    },
+
+    joinPresence(initial): PresenceHandle {
+      mine = { ...initial, updatedAt: Date.now() };
+      presenceBus.postMessage({ type: 'hello' });
+      presenceBus.postMessage({ type: 'state', state: mine });
+      notifyPresence();
+      return {
+        update(patch) {
+          if (!mine) return;
+          mine = { ...mine, ...patch, updatedAt: Date.now() };
+          presenceBus.postMessage({ type: 'state', state: mine });
+          notifyPresence();
+        },
+        leave() {
+          if (mine) presenceBus.postMessage({ type: 'bye', userId: mine.userId });
+          mine = null;
+          notifyPresence();
+        },
+      };
+    },
+    onPresence(cb) {
+      presenceSubs.add(cb);
+      presenceBus.postMessage({ type: 'hello' });
+      cb(presenceList());
+      return () => presenceSubs.delete(cb);
+    },
+    sendLive(msg: LiveMessage) {
+      liveBus.postMessage(msg);
+      liveSubs.forEach((cb) => cb(msg));
+    },
+    onLive(cb) {
+      liveSubs.add(cb);
+      return () => liveSubs.delete(cb);
+    },
+
+    async upload(file) {
+      const key = uid('f_');
+      await idbSet(key, file);
+      return `idb:${key}`;
+    },
+    async resolveUrl(url) {
+      if (!url?.startsWith('idb:')) return url;
+      if (objectUrls.has(url)) return objectUrls.get(url)!;
+      const blob = (await idbGet(url.slice(4))) as Blob | undefined;
+      if (!blob) return '';
+      const o = URL.createObjectURL(blob);
+      objectUrls.set(url, o);
+      return o;
+    },
+
+    async liveKitToken() {
+      return null; // demo mode has no media server
+    },
+    async liveKitSetMic() {},
+    async translate(text) {
+      return text; // client tries the browser's on-device translator first
+    },
+  };
+  const liveSubs = new Set<(m: LiveMessage) => void>();
+  liveBus.onmessage = (ev) => liveSubs.forEach((cb) => cb(ev.data as LiveMessage));
+  return b;
+}
+
+export function resetDemo() {
+  Object.keys(localStorage)
+    .filter((k) => k.startsWith('ve:'))
+    .forEach((k) => localStorage.removeItem(k));
+  sessionStorage.removeItem(TAB_USER);
+}
+
+export type { CollectionName };

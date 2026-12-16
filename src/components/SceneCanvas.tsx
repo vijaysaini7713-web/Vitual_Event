@@ -1,0 +1,308 @@
+import { useEffect, useMemo, useRef, useState, type PointerEvent as RPE } from 'react';
+import type { Hotspot, HotspotAction, MediaItem, Pt, Scene, ScreenSlot } from '../lib/types';
+import { cornersToPx, quadToMatrix3d } from '../lib/perspective';
+import { embedUrl, useResolvedUrl } from '../lib/hooks';
+import { cx } from './ui';
+
+export type CanvasFit = 'cover' | 'contain' | 'auto';
+
+interface Props {
+  scene: Scene;
+  media: Map<string, MediaItem>;
+  fit?: CanvasFit;
+  onAction?: (a: HotspotAction, label: string) => void;
+  // editor
+  editable?: boolean;
+  selectedId?: string | null;
+  onSelect?: (id: string | null) => void;
+  onChange?: (s: Scene) => void;
+  onCanvasClick?: (pt: Pt) => void;
+  liveBadge?: boolean;
+  counts?: Record<string, number>; // optional live counts per hotspot target
+}
+
+export function MediaFill({ item, fit = 'cover', muted = true, interactive = false }: { item?: MediaItem; fit?: 'cover' | 'contain'; muted?: boolean; interactive?: boolean }) {
+  const url = useResolvedUrl(item?.url);
+  if (!item || !url) return <div className="h-full w-full bg-black/80" />;
+  const obj = fit === 'cover' ? 'object-cover' : 'object-contain';
+  if (item.kind === 'video') {
+    const e = embedUrl(url, { autoplay: true, muted, loop: true });
+    if (e)
+      return (
+        <iframe
+          src={e}
+          className={cx('h-full w-full border-0', !interactive && 'pointer-events-none')}
+          allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+          title={item.name}
+        />
+      );
+    return <video src={url} className={cx('h-full w-full bg-black', obj)} autoPlay muted={muted} loop playsInline />;
+  }
+  if (item.kind === 'image') return <img src={url} className={cx('h-full w-full', obj)} alt={item.name} draggable={false} />;
+  return (
+    <div className="flex h-full w-full items-center justify-center bg-neutral-900 p-2 text-center text-xs text-white">
+      {item.kind === 'pdf' ? '📄 ' : '🔗 '}
+      {item.name}
+    </div>
+  );
+}
+
+function Slot({
+  slot,
+  W,
+  H,
+  item,
+  editable,
+  selected,
+  onClick,
+}: {
+  slot: ScreenSlot;
+  W: number;
+  H: number;
+  item?: MediaItem;
+  editable?: boolean;
+  selected?: boolean;
+  onClick?: () => void;
+}) {
+  const px = cornersToPx(slot.corners, W, H);
+  const w = Math.max(40, Math.hypot(px[1][0] - px[0][0], px[1][1] - px[0][1]));
+  const h = Math.max(30, Math.hypot(px[3][0] - px[0][0], px[3][1] - px[0][1]));
+  const transform = quadToMatrix3d(w, h, px);
+  return (
+    <div
+      className={cx('absolute left-0 top-0 origin-top-left overflow-hidden', (onClick || editable) && 'cursor-pointer', selected && 'outline outline-4 outline-sky-400')}
+      style={{ width: w, height: h, transform }}
+      onClick={onClick}
+    >
+      <MediaFill item={item} fit={slot.fit} />
+      {editable && !item && (
+        <div className="absolute inset-0 flex items-center justify-center border-2 border-dashed border-sky-300 bg-sky-500/20 text-sm font-semibold text-white">
+          {slot.label}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function SceneCanvas(p: Props) {
+  const { scene, media, fit = 'auto', editable } = p;
+  const wrap = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  const bg = useResolvedUrl(scene.backgroundUrl);
+  const [drag, setDrag] = useState<null | { kind: 'hs' | 'hsResize' | 'corner'; id: string; idx?: number }>(null);
+  const [draft, setDraft] = useState<Scene | null>(null);
+  const s = draft ?? scene;
+
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setBox({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    setBox({ w: el.clientWidth, h: el.clientHeight });
+    return () => ro.disconnect();
+  }, []);
+
+  const { W, H } = useMemo(() => {
+    const ar = 16 / 9;
+    if (!box.w || !box.h) return { W: 0, H: 0 };
+    const viewAr = box.w / box.h;
+    const mode = fit === 'auto' ? (viewAr > 1.25 && viewAr < 2.4 ? 'cover' : 'contain') : fit;
+    if ((mode === 'cover') === viewAr > ar) return { W: box.w, H: box.w / ar };
+    return { W: box.h * ar, H: box.h };
+  }, [box, fit]);
+
+  const toPct = (e: { clientX: number; clientY: number }): Pt => {
+    const r = frame.current!.getBoundingClientRect();
+    return {
+      x: Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100)),
+      y: Math.min(100, Math.max(0, ((e.clientY - r.top) / r.height) * 100)),
+    };
+  };
+
+  const onMove = (e: RPE) => {
+    if (!drag || !editable) return;
+    const pt = toPct(e);
+    const base = draft ?? scene;
+    if (drag.kind === 'hs') {
+      setDraft({ ...base, hotspots: base.hotspots.map((h) => (h.id === drag.id ? { ...h, x: +pt.x.toFixed(2), y: +pt.y.toFixed(2) } : h)) });
+    } else if (drag.kind === 'hsResize') {
+      setDraft({
+        ...base,
+        hotspots: base.hotspots.map((h) => {
+          if (h.id !== drag.id) return h;
+          const left = h.x - (h.w ?? 10) / 2;
+          const top = h.y - (h.h ?? 10) / 2;
+          const w = Math.max(2, pt.x - left);
+          const hh = Math.max(2, pt.y - top);
+          return { ...h, w: +w.toFixed(2), h: +hh.toFixed(2), x: +(left + w / 2).toFixed(2), y: +(top + hh / 2).toFixed(2) };
+        }),
+      });
+    } else if (drag.kind === 'corner') {
+      setDraft({
+        ...base,
+        slots: base.slots.map((sl) => {
+          if (sl.id !== drag.id) return sl;
+          const c = [...sl.corners] as ScreenSlot['corners'];
+          c[drag.idx!] = { x: +pt.x.toFixed(2), y: +pt.y.toFixed(2) };
+          return { ...sl, corners: c };
+        }),
+      });
+    }
+  };
+  const endDrag = () => {
+    if (drag && draft) p.onChange?.(draft);
+    setDrag(null);
+    setDraft(null);
+  };
+
+  const clickHotspot = (h: Hotspot) => {
+    if (editable) return p.onSelect?.(h.id);
+    p.onAction?.(h.action, h.label);
+  };
+
+  return (
+    <div
+      ref={wrap}
+      className="relative h-full w-full select-none overflow-hidden bg-black"
+      onPointerMove={onMove}
+      onPointerUp={endDrag}
+      onPointerLeave={endDrag}
+    >
+      <div
+        ref={frame}
+        className="absolute left-1/2 top-1/2"
+        style={{ width: W, height: H, transform: 'translate(-50%,-50%)' }}
+        onPointerDown={(e) => {
+          if (editable && e.target === e.currentTarget) {
+            p.onSelect?.(null);
+            p.onCanvasClick?.(toPct(e));
+          }
+        }}
+      >
+        {bg &&
+          (s.backgroundKind === 'video' ? (
+            <video src={bg} className="pointer-events-none absolute inset-0 h-full w-full object-cover" autoPlay muted loop playsInline />
+          ) : (
+            <img src={bg} className="pointer-events-none absolute inset-0 h-full w-full object-cover" alt="" draggable={false} />
+          ))}
+        {W > 0 &&
+          s.slots.map((sl) => (
+            <Slot
+              key={sl.id}
+              slot={sl}
+              W={W}
+              H={H}
+              item={sl.mediaId ? media.get(sl.mediaId) : undefined}
+              editable={editable}
+              selected={editable && p.selectedId === sl.id}
+              onClick={
+                editable
+                  ? () => p.onSelect?.(sl.id)
+                  : sl.clickAction
+                    ? () => p.onAction?.(sl.clickAction!, sl.label)
+                    : sl.mediaId && media.get(sl.mediaId)?.kind === 'video'
+                      ? () => p.onAction?.({ type: 'media', mediaId: sl.mediaId! }, sl.label)
+                      : undefined
+              }
+            />
+          ))}
+        {/* editable corner handles */}
+        {editable &&
+          s.slots
+            .filter((sl) => sl.id === p.selectedId)
+            .flatMap((sl) =>
+              sl.corners.map((c, i) => (
+                <div
+                  key={sl.id + i}
+                  className="absolute z-30 h-4 w-4 -translate-x-1/2 -translate-y-1/2 cursor-move rounded-full border-2 border-white bg-sky-500 shadow"
+                  style={{ left: `${c.x}%`, top: `${c.y}%` }}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+                    setDrag({ kind: 'corner', id: sl.id, idx: i });
+                  }}
+                  title={['Top-left', 'Top-right', 'Bottom-right', 'Bottom-left'][i]}
+                />
+              )),
+            )}
+        {s.hotspots.map((h) => {
+          const sel = editable && p.selectedId === h.id;
+          const count = p.counts?.[h.id];
+          const startDrag = (e: RPE) => {
+            if (!editable) return;
+            e.stopPropagation();
+            p.onSelect?.(h.id);
+            setDrag({ kind: 'hs', id: h.id });
+          };
+          if (h.style === 'area' || (h.style === 'hidden' && h.w)) {
+            return (
+              <div
+                key={h.id}
+                className={cx(
+                  'group absolute z-20 rounded-lg transition',
+                  editable ? 'border-2 border-dashed border-amber-300 bg-amber-400/15' : 'cursor-pointer hover:bg-white/15 hover:ring-4 hover:ring-white/70',
+                  sel && 'ring-4 ring-sky-400',
+                )}
+                style={{ left: `${h.x - (h.w ?? 10) / 2}%`, top: `${h.y - (h.h ?? 10) / 2}%`, width: `${h.w ?? 10}%`, height: `${h.h ?? 10}%` }}
+                onPointerDown={startDrag}
+                onClick={() => clickHotspot(h)}
+              >
+                {h.style !== 'hidden' && (
+                  <span className="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-black/75 px-3 py-1 text-xs font-medium text-white opacity-0 transition group-hover:opacity-100">
+                    {h.label}
+                    {count ? ` · ${count} here` : ''}
+                  </span>
+                )}
+                {editable && (
+                  <div
+                    className="absolute -bottom-2 -right-2 h-4 w-4 cursor-se-resize rounded bg-amber-400"
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      p.onSelect?.(h.id);
+                      setDrag({ kind: 'hsResize', id: h.id });
+                    }}
+                  />
+                )}
+              </div>
+            );
+          }
+          if (h.style === 'hidden' && !editable) {
+            return <button key={h.id} className="absolute z-20 h-10 w-10 -translate-x-1/2 -translate-y-1/2" style={{ left: `${h.x}%`, top: `${h.y}%` }} onClick={() => clickHotspot(h)} aria-label={h.label} />;
+          }
+          return (
+            <button
+              key={h.id}
+              className={cx('group absolute z-20 -translate-x-1/2 -translate-y-1/2', sel && 'rounded-full ring-4 ring-sky-400')}
+              style={{ left: `${h.x}%`, top: `${h.y}%` }}
+              onPointerDown={startDrag}
+              onClick={() => clickHotspot(h)}
+            >
+              {h.style === 'pill' ? (
+                <span className="flex items-center gap-2 rounded-full bg-brand/90 py-1.5 pl-2 pr-3.5 text-xs font-semibold text-white shadow-lg ring-2 ring-white/40 backdrop-blur transition hover:scale-105 sm:text-sm">
+                  <span className="relative flex h-2.5 w-2.5">
+                    <span className="absolute inline-flex h-full w-full animate-pulsering rounded-full bg-white" />
+                    <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-white" />
+                  </span>
+                  {h.label}
+                  {count ? <span className="rounded-full bg-white/25 px-1.5 text-[10px]">{count}</span> : null}
+                </span>
+              ) : (
+                <span className="relative flex h-9 w-9 items-center justify-center">
+                  <span className="absolute inline-flex h-full w-full animate-pulsering rounded-full bg-white/70" />
+                  <span className="relative h-5 w-5 rounded-full border-4 border-white bg-brand shadow-lg" />
+                  <span className="pointer-events-none absolute top-10 whitespace-nowrap rounded-full bg-black/75 px-3 py-1 text-xs font-medium text-white opacity-0 transition group-hover:opacity-100">
+                    {h.label}
+                  </span>
+                </span>
+              )}
+            </button>
+          );
+        })}
+        {editable && s.hotspots.length + s.slots.length === 0 && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-6 text-center text-sm text-white/80">Use “Add touch point” or “Add screen” above.</div>
+        )}
+      </div>
+    </div>
+  );
+}
