@@ -86,6 +86,7 @@ export function ActionEditor({ value, onChange }: { value: HotspotAction; onChan
     { id: 'link', label: 'Open external link' },
     { id: 'leaderboard', label: 'Show leaderboard' },
     { id: 'tables', label: 'Networking tables (lounge)' },
+    { id: 'boothTab', label: 'Booth template: open a booth section' },
     { id: 'hub', label: 'Open a hub panel (agenda, attendees, quiz…)' },
     { id: 'none', label: 'Nothing (decoration)' },
   ];
@@ -100,6 +101,7 @@ export function ActionEditor({ value, onChange }: { value: HotspotAction; onChan
       link: { type: 'link', url: 'https://' },
       leaderboard: { type: 'leaderboard' },
       tables: { type: 'tables' },
+      boothTab: { type: 'boothTab', tab: 'about' },
       hub: { type: 'hub', section: 'agenda' },
       none: { type: 'none' },
     };
@@ -141,6 +143,11 @@ export function ActionEditor({ value, onChange }: { value: HotspotAction; onChan
         <select className={inputCls} value={value.room} onChange={(e) => onChange({ type: 'chat', room: e.target.value as 'lounge' | 'helpdesk' })}>
           <option value="lounge">Networking lounge (group chat)</option>
           <option value="helpdesk">Help desk (private with organisers)</option>
+        </select>
+      )}
+      {value.type === 'boothTab' && (
+        <select className={inputCls} value={value.tab} onChange={(e) => onChange({ type: 'boothTab', tab: e.target.value as never })}>
+          {[['about', 'About'], ['videos', 'Videos'], ['brochures', 'Brochures'], ['products', 'Products'], ['lead', 'Purchase enquiry'], ['chat', 'Chat with rep'], ['meet', 'Book meeting']].map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </select>
       )}
       {value.type === 'hub' && (
@@ -285,7 +292,16 @@ export function SceneEditorPage() {
                 <Button size="sm" variant="danger" onClick={delSel}><Trash2 size={14} /> Remove</Button>
               </div>
               <Field label="Name"><input className={inputCls} value={slot.label} onChange={(e) => patchSlot({ label: e.target.value })} /></Field>
-              <Field label="Shows" hint="Change this any time – no re-render needed."><MediaPicker value={slot.mediaId} kinds={['image', 'video']} onChange={(m) => patchSlot({ mediaId: m?.id })} /></Field>
+              <Field label="Booth branding (booth template scenes)" hint="Bound panels show the visited booth's own graphics.">
+                <select className={inputCls} value={slot.bind ?? ''} onChange={(e) => patchSlot({ bind: (e.target.value || undefined) as never })}>
+                  <option value="">— not bound (fixed content) —</option>
+                  <option value="header">Booth header / fascia</option>
+                  <option value="brand">Brand panel (banner photo)</option>
+                  <option value="video">Video wall (booth video)</option>
+                  <option value="counter">Counter front (logo)</option>
+                </select>
+              </Field>
+              {!slot.bind && <Field label="Shows" hint="Change this any time – no re-render needed."><MediaPicker value={slot.mediaId} kinds={['image', 'video']} onChange={(m) => patchSlot({ mediaId: m?.id })} /></Field>}
               <Field label="Fit">
                 <select className={inputCls} value={slot.fit} onChange={(e) => patchSlot({ fit: e.target.value as ScreenSlot['fit'] })}>
                   <option value="cover">Fill screen (crop)</option>

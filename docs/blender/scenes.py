@@ -391,7 +391,107 @@ def helpdesk():
     camera((0, 1.0, 1.65), pitch=89, lens=22, shift_y=0.06)
 
 
-SCENES = {'lobby': lobby, 'auditorium': auditorium, 'hall': hall, 'lounge': lounge, 'resource': resource, 'helpdesk': helpdesk}
+
+# =====================================================================
+def booth():
+    """Single exhibitor booth (template). Brand panels are plain screens filled per booth on the web."""
+    reset(world='#0c0b10', world_strength=0.35)
+    W, D, H = 30, 26, 10
+    floor = mat('hallfloor', '#6f6b66', rough=0.25, coat=0.3)
+    shell(W, D, H, floor, mat('wall', '#2a2830', rough=0.8), mat('ceil', '#141318', rough=0.9), mat('back', '#1d1b22', rough=0.8))
+    white = mat('white', '#f4f2ee', rough=0.35)
+    wood_m = wood('boothwood', '#8a6240', '#5c3c22', rough=0.3, scale=5)
+    carpet = fabric('carpet', '#3a3a40', 90)
+    truss = mat('truss', '#b8b8c0', rough=0.25, metal=1)
+    glass = mat('glass', '#ffffff', rough=0.05, transmission=1.0)
+    led = emission('led', '#ffffff', 6)
+    warm = emission('warm', '#ffd9a8', 5)
+    by = 12  # booth back wall y
+    # platform
+    box((0, by - 3.2, 0.06), (9.4, 7.0, 0.12), carpet, bevel=0.01)
+    box((0, by - 6.72, 0.06), (9.4, 0.04, 0.04), emission('ledsoft', '#ffffff', 1.5))
+    # back wall with header, video screen, side brand panel, shelves
+    box((0, by, 1.75), (9.0, 0.3, 3.5), white, bevel=0.02)
+    screen('Header', (0, by - 0.25, 4.05), 9.0, 0.9, bezel=0.04, depth=0.3)
+    screen('Video wall', (0.6, by - 0.18, 1.95), 3.6, 2.025, bezel=0.06)
+    screen('Brand panel', (-3.3, by - 0.18, 1.85), 1.9, 2.9, bezel=0.03, depth=0.05)
+    anchor('video', (0.6, by - 0.2, 1.95))
+    anchor('about', (0, by - 0.4, 4.05))
+    # product shelves (right)
+    sx = 3.45
+    box((sx, by - 0.35, 1.75), (1.6, 0.5, 3.3), wood_m, bevel=0.02)
+    prods = [mat('silk1', '#b91c4a', rough=0.35), mat('silk2', '#d4a017', rough=0.35), mat('silk3', '#0e7490', rough=0.35), mat('silk4', '#7c3aed', rough=0.35)]
+    for i, z in enumerate((0.55, 1.35, 2.15, 2.95)):
+        box((sx, by - 0.5, z - 0.05), (1.5, 0.45, 0.04), white)
+        for j, x in enumerate((-0.45, 0.0, 0.45)):
+            m = prods[(i + j) % 4]
+            if (i + j) % 2:
+                cyl((sx + x, by - 0.5, z + 0.18), 0.12, 0.36, m, verts=32, rot=(0, 90, 0)) if False else cyl((sx + x, by - 0.5, z + 0.12), 0.13, 0.24, m, verts=32)
+            else:
+                box((sx + x, by - 0.5, z + 0.09), (0.36, 0.3, 0.14), m, bevel=0.02)
+                box((sx + x, by - 0.5, z + 0.21), (0.34, 0.28, 0.1), prods[(i + j + 1) % 4], bevel=0.02)
+    anchor('products', (sx, by - 0.6, 1.75))
+    # reception counter (front) with brand front panel
+    cy = by - 4.4
+    box((0, cy, 0.55), (2.6, 0.75, 1.1), white, bevel=0.03)
+    box((0, cy, 1.13), (2.75, 0.85, 0.06), mat('countertop', '#1d1d1f', rough=0.2), bevel=0.01)
+    screen('Counter front', (0, cy - 0.38, 0.6), 2.4, 0.86, bezel=0.0, depth=0.02)
+    box((0, cy - 0.33, 0.1), (2.5, 0.04, 0.04), led)
+    anchor('chat', (0, cy, 1.45))
+    # tablet kiosk (enquiry)
+    kx, ky = -2.2, by - 4.6
+    cyl((kx, ky, 0.55), 0.04, 1.1, truss)
+    cyl((kx, ky, 0.02), 0.25, 0.04, truss)
+    box((kx, ky - 0.05, 1.2), (0.42, 0.05, 0.3), mat('tab', '#0b0b10', rough=0.1, emit='#4f46e5', strength=1.5), rot=(-25, 0, 0))
+    anchor('enquire', (kx, ky, 1.25))
+    # brochure stand (left)
+    bx, byy = -3.9, by - 3.0
+    box((bx, byy, 0.75), (0.6, 0.35, 1.5), wood_m, bevel=0.02, rot=(0, 0, 18))
+    bcols = ['#f4f2ee', '#be185d', '#d4a017', '#0e7490']
+    for k, z in enumerate((0.45, 0.8, 1.15)):
+        for q in (-0.15, 0.15):
+            box((bx + q, byy - 0.2, z), (0.22, 0.02, 0.3), mat(f'br{k}{q}', bcols[(k + int(q > 0)) % 4], rough=0.5), rot=(-12, 0, 18))
+    anchor('brochures', (bx, byy - 0.1, 1.0))
+    # meeting corner (right front)
+    mx, my = 3.3, by - 4.2
+    cyl((mx, my, 0.74), 0.55, 0.04, mat('mtop', '#f4f2ee', rough=0.15), bevel=0.005)
+    cyl((mx, my, 0.37), 0.05, 0.72, truss)
+    chair_m = fabric('chair', '#be185d', 100)
+    for a in (200, 320, 80):
+        r = math.radians(a)
+        cx2, cy2 = mx + math.cos(r) * 0.9, my + math.sin(r) * 0.9
+        box((cx2, cy2, 0.45), (0.5, 0.5, 0.1), chair_m, bevel=0.04, rot=(0, 0, a + 90))
+        box((cx2 + math.cos(r) * 0.22, cy2 + math.sin(r) * 0.22, 0.75), (0.5, 0.08, 0.55), chair_m, bevel=0.04, rot=(0, 0, a + 90))
+        cyl((cx2, cy2, 0.2), 0.03, 0.4, truss)
+    anchor('meeting', (mx, my, 1.0))
+    plant((4.4, by - 1.0, 0.12), mat('pot', '#ece8e2', rough=0.3), mat('leaf', '#3a6b3c', rough=0.6), h=1.5, r=0.38)
+    plant((-4.4, by - 0.9, 0.12), mat('pot2', '#ece8e2', rough=0.3), mat('leaf2', '#3a6b3c', rough=0.6), h=1.3, r=0.32)
+    # truss frame + spotlights
+    for x in (-4.6, 4.6):
+        for y in (by - 6.6, by + 0.1):
+            box((x, y, 2.6), (0.18, 0.18, 5.2), truss)
+    for y in (by - 6.6, by + 0.1):
+        box((0, y, 5.15), (9.4, 0.18, 0.18), truss)
+    for x in (-4.6, 4.6):
+        box((x, by - 3.25, 5.15), (0.18, 6.9, 0.18), truss)
+    for x in (-3, -1, 1, 3):
+        cyl((x, by - 6.5, 4.95), 0.08, 0.25, mat('spotbody', '#222222', rough=0.4), rot=(40, 0, 0))
+        spot((x, by - 6.5, 4.9), (x * 0.6, by, 1.8), 1300, '#fff6ea', angle=42, blend=0.5)
+    spot((sx, by - 2.5, 4.9), (sx, by - 0.5, 1.7), 900, '#fff1dc', angle=30)
+    spot((0, by - 4.4, 4.9), (0, by - 4.4, 1.1), 500, '#ffffff', angle=40)
+    area((0, by - 8, 4.5), 9, 1800, '#ffffff', rot=(-70, 0, 0))
+    area((0, by - 3, 9.6), 12, 1600, '#fff4e6')
+    area((0, by - 3, 5.6), 7, 700, '#ffffff')
+    for x in (-12, 12):
+        area((x, by - 4, 9.5), 8, 500, '#ffe9d2')
+    # background hall hint
+    for x in (-11, 11):
+        box((x, by + 4, 1.6), (4.2, 0.2, 3.2), mat(f'bg{x}', '#3a3740', rough=0.6))
+        box((x, by + 3.85, 3.4), (4.3, 0.3, 0.5), emission(f'bgh{x}', '#7c3aed' if x < 0 else '#d97706', 1.2))
+    camera((0, by - 12.5, 2.2), pitch=87, lens=30, shift_y=0.05)
+
+
+SCENES = {'lobby': lobby, 'auditorium': auditorium, 'hall': hall, 'lounge': lounge, 'resource': resource, 'helpdesk': helpdesk, 'booth': booth}
 
 if __name__ == '__main__':
     name = sys.argv[sys.argv.index('--') + 1] if '--' in sys.argv else sys.argv[1]

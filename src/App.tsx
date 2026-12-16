@@ -97,6 +97,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={me ? <Navigate to={home} replace /> : <Login />} />
         <Route path="/event" element={me ? <Gate me={me}><EventApp /></Gate> : <Navigate to="/" />} />
+        <Route path="/event/booth/:boothId" element={me ? <Gate me={me}><EventApp /></Gate> : <Navigate to="/" />} />
         <Route path="/event/:sceneId" element={me ? <Gate me={me}><EventApp /></Gate> : <Navigate to="/" />} />
         <Route path="/stage/:sessionId" element={me ? <Gate me={me}><StagePage /></Gate> : <Navigate to="/" />} />
         <Route path="/certificate/:sessionId" element={me ? <Certificate /> : <Navigate to="/" />} />

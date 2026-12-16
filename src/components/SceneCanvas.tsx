@@ -20,6 +20,8 @@ interface Props {
   onCanvasClick?: (pt: Pt) => void;
   liveBadge?: boolean;
   counts?: Record<string, number>; // optional live counts per hotspot target
+  /** resolve what a screen shows (booth templates fill bound panels per booth) */
+  slotItem?: (slot: ScreenSlot) => MediaItem | undefined;
 }
 
 export function MediaFill({ item, fit = 'cover', muted = true, interactive = false }: { item?: MediaItem; fit?: 'cover' | 'contain'; muted?: boolean; interactive?: boolean }) {
@@ -227,7 +229,7 @@ export function SceneCanvas(p: Props) {
               slot={sl}
               W={W}
               H={H}
-              item={sl.mediaId ? media.get(sl.mediaId) : undefined}
+              item={p.slotItem?.(sl) ?? (sl.mediaId ? media.get(sl.mediaId) : undefined)}
               editable={editable}
               selected={editable && p.selectedId === sl.id}
               onClick={
@@ -260,7 +262,7 @@ export function SceneCanvas(p: Props) {
                 />
               )),
             )}
-        {s.hotspots.map((h) => {
+        {s.hotspots.map((h, idx) => {
           const sel = editable && p.selectedId === h.id;
           const count = p.counts?.[h.id];
           const startDrag = (e: RPE) => {
@@ -274,20 +276,29 @@ export function SceneCanvas(p: Props) {
               <div
                 key={h.id}
                 className={cx(
-                  'group absolute z-20 rounded-lg transition',
-                  editable ? 'border-2 border-dashed border-amber-300 bg-amber-400/15' : 'cursor-pointer hover:bg-white/15 hover:ring-4 hover:ring-white/70',
+                  'group absolute z-20 rounded-xl transition duration-300',
+                  editable ? 'border-2 border-dashed border-amber-300 bg-amber-400/15' : 'cursor-pointer hover:bg-white/10 hover:shadow-[0_0_0_3px_rgba(255,255,255,.75),0_0_40px_rgba(255,255,255,.35)]',
                   sel && 'ring-4 ring-sky-400',
                 )}
                 style={{ left: `${h.x - (h.w ?? 10) / 2}%`, top: `${h.y - (h.h ?? 10) / 2}%`, width: `${h.w ?? 10}%`, height: `${h.h ?? 10}%` }}
                 onPointerDown={startDrag}
                 onClick={() => clickHotspot(h)}
               >
-                {h.style !== 'hidden' && (
-                  <span className="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-black/75 px-3 py-1 text-xs font-medium text-white opacity-0 transition group-hover:opacity-100">
-                    {h.label}
-                    {count ? ` · ${count} here` : ''}
+                {h.style !== 'hidden' && !editable && (
+                  <span className="pointer-events-none absolute -top-11 left-1/2 -translate-x-1/2">
+                    <span
+                      className="glass-btn shine flex animate-pop items-center gap-2 whitespace-nowrap rounded-full py-1.5 pl-1.5 pr-3.5 text-xs font-semibold transition group-hover:-translate-y-1 group-hover:bg-brand/80 sm:text-sm"
+                      style={{ animationDelay: `${idx * 90}ms` }}
+                    >
+                      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand">
+                        {(() => { const I = actionIcon(h.action); return I ? <I size={12} /> : null; })()}
+                      </span>
+                      {h.label}
+                      {count ? <span className="rounded-full bg-emerald-500/90 px-1.5 text-[10px]">{count} here</span> : null}
+                    </span>
                   </span>
                 )}
+                {editable && <span className="pointer-events-none absolute -top-6 left-0 rounded bg-amber-400 px-1.5 text-[10px] font-semibold text-black">{h.label}</span>}
                 {editable && (
                   <div
                     className="absolute -bottom-2 -right-2 h-4 w-4 cursor-se-resize rounded bg-amber-400"
@@ -315,7 +326,10 @@ export function SceneCanvas(p: Props) {
               {(() => {
                 const Icon = actionIcon(h.action);
                 return h.style === 'pill' ? (
-                  <span className="flex items-center gap-2 rounded-full border border-white/25 bg-black/45 py-1.5 pl-1.5 pr-4 text-xs font-semibold text-white shadow-[0_8px_30px_rgba(0,0,0,.35)] backdrop-blur-md transition duration-300 hover:-translate-y-0.5 hover:border-white/60 hover:bg-brand/90 sm:text-sm">
+                  <span
+                    className="glass-btn shine flex animate-pop items-center gap-2 rounded-full py-1.5 pl-1.5 pr-4 text-xs font-semibold hover:bg-brand/80 sm:text-sm"
+                    style={{ animationDelay: `${idx * 90}ms` }}
+                  >
                     <span className="relative flex h-7 w-7 items-center justify-center rounded-full bg-brand">
                       <span className="absolute inline-flex h-full w-full animate-pulsering rounded-full bg-brand" />
                       {Icon ? <Icon size={14} className="relative" /> : <span className="relative h-2 w-2 rounded-full bg-white" />}
@@ -324,7 +338,7 @@ export function SceneCanvas(p: Props) {
                     {count ? <span className="rounded-full bg-white/20 px-1.5 text-[10px] font-medium">{count} here</span> : null}
                   </span>
                 ) : (
-                  <span className="relative flex h-11 w-11 items-center justify-center">
+                  <span className="relative flex h-11 w-11 animate-pop items-center justify-center" style={{ animationDelay: `${idx * 90}ms` }}>
                     <span className="absolute inline-flex h-full w-full animate-pulsering rounded-full bg-white/60" />
                     <span className="relative flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-brand text-white shadow-lg transition group-hover:scale-110">
                       {Icon ? <Icon size={14} /> : <span className="h-2 w-2 rounded-full bg-white" />}

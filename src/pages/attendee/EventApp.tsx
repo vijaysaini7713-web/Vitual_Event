@@ -1,4 +1,4 @@
-import { Award, Bell, CalendarDays, ChevronLeft, LayoutDashboard, LogOut, Radio, Sparkles, Store, Trophy, Users, X } from 'lucide-react';
+import { Award, Bell, CalendarDays, ChevronLeft, ChevronRight, LayoutDashboard, LogOut, Radio, Sparkles, Store, Trophy, Users, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { backend } from '../../lib/backend';
@@ -7,7 +7,8 @@ import { MediaViewer } from '../../components/MediaViewer';
 import { Chat } from '../../components/Chat';
 import { Avatar, Badge, Button, Drawer, Modal, cx, toast, Empty } from '../../components/ui';
 import { zoneIcon } from '../../lib/zone';
-import type { PresenceState, Session } from '../../lib/types';
+import type { BoothTab, PresenceState, Session } from '../../lib/types';
+import { boothColor, boothPanelItem } from '../../lib/boothArt';
 import { embedUrl, useApp, useCollection, useMediaMap, usePresence, useResolvedUrl } from '../../lib/hooks';
 import { track } from '../../lib/tracker';
 import type { HotspotAction, MediaItem } from '../../lib/types';
@@ -38,7 +39,7 @@ function FullVideo({ url, onDone, label = 'Skip' }: { url: string; onDone: () =>
 export default function EventApp() {
   const { me, settings, logout } = useApp();
   const nav = useNavigate();
-  const { sceneId: routeScene } = useParams();
+  const { sceneId: routeScene, boothId: routeBooth } = useParams();
   const [scenes, scenesLoading] = useCollection('scenes');
   const [booths] = useCollection('booths');
   const [sessions] = useCollection('sessions');
@@ -56,8 +57,12 @@ export default function EventApp() {
     });
   }, [scenes.length]);
   const navScenes = useMemo(() => scenes.filter((s) => s.inNav).sort((a, b) => a.navOrder - b.navOrder), [scenes]);
-  const sceneId = routeScene ?? settings?.startSceneId ?? navScenes[0]?.id;
-  const scene = scenes.find((s) => s.id === sceneId) ?? navScenes[0];
+  const viewBooth = routeBooth ? booths.find((b) => b.id === routeBooth) : undefined;
+  const boothIndex = viewBooth ? booths.findIndex((b) => b.id === viewBooth.id) : -1;
+  const sceneId = viewBooth ? viewBooth.sceneId ?? 'booth_template' : routeScene ?? settings?.startSceneId ?? navScenes[0]?.id;
+  const scene = scenes.find((s) => s.id === sceneId) ?? (viewBooth ? scenes.find((s) => s.id === 'booth_template') : undefined) ?? navScenes[0];
+  // which zone a booth belongs to (for the dock + back button)
+  const boothHall = viewBooth ? scenes.find((s) => s.hotspots.some((h) => h.action.type === 'booth' && h.action.boothId === viewBooth.id))?.id ?? 'hall' : undefined;
   const liveSession = sessions.find((s) => s.status === 'live');
 
   const [viewer, setViewerState] = useState<{ item: MediaItem; list?: MediaItem[] } | null>(null);
@@ -67,7 +72,7 @@ export default function EventApp() {
     track('open_media', { targetId: m.id, sceneId: scene?.id });
   };
   const [booth, setBooth] = useState<string | null>(null);
-  const [boothTab, setBoothTab] = useState<'chat' | 'meet' | undefined>();
+  const [boothTab, setBoothTab] = useState<BoothTab | undefined>();
   const [library, setLibrary] = useState<{ tag?: string; title?: string } | null>(null);
   const [chat, setChat] = useState<null | 'lounge' | 'helpdesk'>(null);
   const [board, setBoard] = useState(false);
@@ -124,7 +129,11 @@ export default function EventApp() {
   const [transition, setTransition] = useState<string | null>(null);
   const lastScene = useRef<{ id: string; at: number } | null>(null);
 
-  const { attention } = useRuntime({ location: table ? `table:${table}` : booth ? `booth:${booth}` : scene?.id ?? 'lobby' });
+
+  const { attention } = useRuntime({ location: table ? `table:${table}` : booth ? `booth:${booth}` : viewBooth ? `booth:${viewBooth.id}` : scene?.id ?? 'lobby' });
+  useEffect(() => {
+    if (viewBooth) track('open_booth', { targetId: viewBooth.id });
+  }, [viewBooth?.id]);
 
   // track scene enter / leave (dwell time) + play transition video
   useEffect(() => {
@@ -168,7 +177,20 @@ export default function EventApp() {
       case 'link':
         return window.open(a.url, '_blank', 'noopener');
       case 'booth':
-        return setBooth(a.boothId);
+        return nav(`/event/booth/${a.boothId}`);
+      case 'boothTab': {
+        if (!viewBooth) return;
+        const b = viewBooth;
+        if (a.tab === 'videos') {
+          const vids = b.videoIds.map((id) => media.get(id)).filter(Boolean) as MediaItem[];
+          if (vids.length) return openMedia(vids[0], vids);
+          return toast(`${b.name} has not added videos yet.`);
+        }
+        if (a.tab === 'brochures' && !b.brochureIds.length) return toast(`${b.name} has not added brochures yet – ask in chat!`);
+        if (a.tab === 'products' && !b.products.length) return toast(`${b.name} has not listed products yet.`);
+        setBoothTab(a.tab);
+        return setBooth(b.id);
+      }
       case 'stage':
         return goStage(a.sessionId);
       case 'chat':
@@ -192,6 +214,7 @@ export default function EventApp() {
     scene?.hotspots.forEach((h) => {
       if (h.action.type === 'scene') out[h.id] = byLoc.get(h.action.sceneId) ?? 0;
       if (h.action.type === 'stage') out[h.id] = [...byLoc.entries()].filter(([k]) => k.startsWith('stage:')).reduce((a, [, v]) => a + v, 0);
+      if (h.action.type === 'booth') out[h.id] = byLoc.get(`booth:${h.action.boothId}`) ?? 0;
     });
     return out;
   }, [presence, scene]);
@@ -214,9 +237,15 @@ export default function EventApp() {
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-black">
-      <div key={scene.id} className="h-full w-full animate-scenein">
+      <div key={viewBooth?.id ?? scene.id} className="h-full w-full animate-scenein">
         <div className="h-full w-full motion-safe:animate-ambient">
-          <SceneCanvas scene={scene} media={media} onAction={onAction} counts={counts} />
+          <SceneCanvas
+            scene={scene}
+            media={media}
+            onAction={onAction}
+            counts={counts}
+            slotItem={viewBooth ? (sl) => (sl.bind ? boothPanelItem(viewBooth, sl.bind, media, boothIndex) : undefined) : undefined}
+          />
         </div>
       </div>
       <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/55 to-transparent" />
@@ -232,13 +261,13 @@ export default function EventApp() {
             <div className="min-w-0 leading-tight">
               <div className="truncate text-sm font-semibold">{settings?.name}</div>
               <div className="flex items-center gap-1 text-[11px] text-white/60">
-                <ZoneIcon size={11} /> {scene.name}
+                <ZoneIcon size={11} /> {viewBooth ? `Exhibition · ${viewBooth.name}` : scene.name}
               </div>
             </div>
           </div>
-          {routeScene && routeScene !== settings?.startSceneId && (
-            <button onClick={() => nav(-1)} className="glass flex items-center gap-1 rounded-xl px-3 py-2.5 text-sm font-medium text-white shadow-xl hover:bg-white/20">
-              <ChevronLeft size={16} /> <span className="hidden sm:inline">Back</span>
+          {((routeScene && routeScene !== settings?.startSceneId) || viewBooth) && (
+            <button onClick={() => (viewBooth ? nav(`/event/${boothHall}`) : nav(-1))} className="glass-btn shine flex items-center gap-1 rounded-xl px-3 py-2.5 text-sm font-medium">
+              <ChevronLeft size={16} /> <span className="hidden sm:inline">{viewBooth ? 'All booths' : 'Back'}</span>
             </button>
           )}
         </div>
@@ -249,14 +278,14 @@ export default function EventApp() {
               LIVE <span className="hidden max-w-[180px] truncate font-medium md:inline">{liveSession.title}</span>
             </button>
           )}
-          <button onClick={() => setHub('agenda')} className="glass rounded-xl p-2.5 text-white shadow-xl hover:bg-white/20 sm:hidden" title="Menu">
+          <button onClick={() => setHub('agenda')} className="glass-btn shine rounded-xl p-2.5 sm:hidden" title="Menu">
             <LayoutGrid size={18} />
           </button>
           {[
             { icon: CalendarDays, title: 'Agenda', onClick: () => setHub('agenda') },
             ...(settings?.leaderboardEnabled ? [{ icon: Trophy, title: 'Leaderboard', onClick: () => setBoard(true) }] : []),
           ].map((b) => (
-            <button key={b.title} onClick={b.onClick} className="glass rounded-xl p-2.5 text-white shadow-xl hover:bg-white/20" title={b.title}>
+            <button key={b.title} onClick={b.onClick} className="glass-btn shine rounded-xl p-2.5" title={b.title}>
               <b.icon size={18} />
             </button>
           ))}
@@ -269,7 +298,7 @@ export default function EventApp() {
                 else a.play().catch(() => {});
                 setMusic(!music);
               }}
-              className="glass rounded-xl p-2.5 text-white shadow-xl hover:bg-white/20"
+              className="glass-btn shine rounded-xl p-2.5"
               title={music ? 'Mute music' : 'Play music'}
             >
               {music ? <Volume2 size={18} /> : <VolumeX size={18} />}
@@ -282,7 +311,7 @@ export default function EventApp() {
               setSeenNotices(n);
               localStorage.setItem('ve:noticesSeen', String(n));
             }}
-            className="glass relative rounded-xl p-2.5 text-white shadow-xl hover:bg-white/20"
+            className="glass-btn shine relative rounded-xl p-2.5"
             title="Announcements"
           >
             <Bell size={18} />
@@ -332,19 +361,24 @@ export default function EventApp() {
         </button>
       )}
 
+      {viewBooth && <BoothBar booth={viewBooth} index={boothIndex} total={booths.length} presence={presence}
+        onPrev={() => nav(`/event/booth/${booths[(boothIndex - 1 + booths.length) % booths.length].id}`)}
+        onNext={() => nav(`/event/booth/${booths[(boothIndex + 1) % booths.length].id}`)}
+        onTab={(t) => onAction({ type: 'boothTab', tab: t })} />}
+
       {/* bottom dock */}
       <div className="absolute inset-x-0 bottom-0 flex justify-center px-2 pb-3 sm:pb-4">
         <nav className="glass flex max-w-full gap-1 overflow-x-auto rounded-2xl p-1.5 shadow-2xl scrollbar-none">
           {navScenes.map((s) => {
             const Icon = zoneIcon(s);
-            const active = s.id === scene.id;
+            const active = s.id === (boothHall ?? scene.id);
             const n = zoneCount(s.id);
             return (
               <button
                 key={s.id}
                 onClick={() => nav(`/event/${s.id}`)}
                 className={cx(
-                  'relative flex min-w-[64px] flex-col items-center gap-0.5 rounded-xl px-3 py-1.5 text-[11px] font-medium transition sm:min-w-[84px] sm:flex-row sm:gap-2 sm:text-sm',
+                  'shine relative flex min-w-[64px] flex-col items-center gap-0.5 rounded-xl px-3 py-1.5 text-[11px] font-medium transition duration-300 hover:-translate-y-0.5 sm:min-w-[84px] sm:flex-row sm:gap-2 sm:text-sm',
                   active ? 'bg-brand text-white shadow-lg shadow-brand/40' : 'text-white/75 hover:bg-white/10 hover:text-white',
                 )}
               >
@@ -366,14 +400,14 @@ export default function EventApp() {
             <h2 className="mt-2 font-display text-3xl sm:text-4xl">Namaste, {me?.name.split(' ')[0]} 👋</h2>
             <p className="mt-2 text-white/70">{settings?.tagline}</p>
             <div className="mt-6 grid gap-2 sm:grid-cols-3">
-              <button onClick={() => { closeWelcome(); liveSession ? goStage(liveSession.id) : nav('/event/auditorium'); }} className="flex flex-col items-start gap-2 rounded-2xl bg-white/10 p-3 text-left text-sm hover:bg-white/20">
+              <button onClick={() => { closeWelcome(); liveSession ? goStage(liveSession.id) : nav('/event/auditorium'); }} className="glass-btn shine flex flex-col items-start gap-2 rounded-2xl p-3 text-left text-sm">
                 <Radio size={18} className={liveSession ? 'text-red-400' : 'text-white/80'} />
                 <span className="font-semibold">{liveSession ? 'Join live now' : 'Auditorium'}</span>
               </button>
-              <button onClick={() => { closeWelcome(); nav('/event/hall'); }} className="flex flex-col items-start gap-2 rounded-2xl bg-white/10 p-3 text-left text-sm hover:bg-white/20">
+              <button onClick={() => { closeWelcome(); nav('/event/hall'); }} className="glass-btn shine flex flex-col items-start gap-2 rounded-2xl p-3 text-left text-sm">
                 <Store size={18} /> <span className="font-semibold">Explore booths</span>
               </button>
-              <button onClick={() => { closeWelcome(); setHub('agenda'); }} className="flex flex-col items-start gap-2 rounded-2xl bg-white/10 p-3 text-left text-sm hover:bg-white/20">
+              <button onClick={() => { closeWelcome(); setHub('agenda'); }} className="glass-btn shine flex flex-col items-start gap-2 rounded-2xl p-3 text-left text-sm">
                 <CalendarDays size={18} /> <span className="font-semibold">See agenda</span>
               </button>
             </div>
@@ -395,7 +429,7 @@ export default function EventApp() {
         onSection={setHub}
         onClose={() => setHub(null)}
         onOpenMedia={openMedia}
-        onOpenBooth={(id) => { setHub(null); setBooth(id); }}
+        onOpenBooth={(id) => { setHub(null); nav(`/event/booth/${id}`); }}
         onJoinSession={(id) => { setHub(null); goStage(id); }}
         onHelpChat={() => { setHub(null); setChat('helpdesk'); }}
       />
@@ -487,3 +521,38 @@ const MusicTrack = forwardRef<HTMLAudioElement, { url: string }>(function MusicT
   const src = useResolvedUrl(url);
   return <audio ref={ref} src={src} loop preload="none" style={{ display: 'none' }} onPlay={(e) => ((e.target as HTMLAudioElement).volume = 0.35)} />;
 });
+
+function BoothBar({ booth, index, total, presence, onPrev, onNext, onTab }: {
+  booth: import('../../lib/types').Booth; index: number; total: number; presence: PresenceState[];
+  onPrev: () => void; onNext: () => void; onTab: (t: BoothTab) => void;
+}) {
+  const reps = presence.filter((p) => p.boothId === booth.id);
+  const here = presence.filter((p) => p.location === `booth:${booth.id}`).length;
+  const col = boothColor(booth, index);
+  return (
+    <div className="pointer-events-none absolute inset-x-0 bottom-[84px] flex justify-center px-3 sm:bottom-auto sm:top-[76px]">
+      <div className="glass pointer-events-auto flex max-w-full animate-fadeup items-center gap-2 rounded-2xl p-2 text-white shadow-2xl">
+        <button onClick={onPrev} className="glass-btn shine rounded-xl p-2" title="Previous booth"><ChevronLeft size={18} /></button>
+        <div className="flex min-w-0 items-center gap-2.5 px-1">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold shadow-lg" style={{ background: col }}>
+            {booth.name.split(' ').slice(0, 2).map((w) => w[0]).join('')}
+          </span>
+          <div className="min-w-0 leading-tight">
+            <div className="truncate text-sm font-semibold">{booth.name}</div>
+            <div className="flex items-center gap-2 text-[11px] text-white/70">
+              {reps.length ? <span className="flex items-center gap-1 text-emerald-300"><i className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />{reps[0].name.split(' ')[0]} online</span> : <span>Rep offline</span>}
+              {here > 1 && <span>· {here} visiting</span>}
+              <span className="hidden sm:inline">· Booth {index + 1} of {total}</span>
+            </div>
+          </div>
+        </div>
+        <div className="hidden gap-1.5 md:flex">
+          <button onClick={() => onTab('chat')} className="glass-btn shine rounded-xl px-3 py-2 text-xs font-semibold">Chat</button>
+          <button onClick={() => onTab('meet')} className="glass-btn shine rounded-xl px-3 py-2 text-xs font-semibold">Book meeting</button>
+          <button onClick={() => onTab('lead')} className="shine rounded-xl bg-brand px-3 py-2 text-xs font-semibold shadow-lg shadow-brand/40 transition hover:-translate-y-0.5">Enquire</button>
+        </div>
+        <button onClick={onNext} className="glass-btn shine rounded-xl p-2" title="Next booth"><ChevronRight size={18} /></button>
+      </div>
+    </div>
+  );
+}

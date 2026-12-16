@@ -4,7 +4,7 @@ import { backend } from '../../lib/backend';
 import type { LeaderRow } from '../../lib/backend/types';
 import { useApp, useCollection, usePresence, useResolvedUrl } from '../../lib/hooks';
 import { track } from '../../lib/tracker';
-import type { Booth, MediaItem } from '../../lib/types';
+import type { Booth, BoothTab, MediaItem } from '../../lib/types';
 import { nowIso, uid } from '../../lib/util';
 import { Chat } from '../../components/Chat';
 import { BookMeeting } from './Hub';
@@ -52,7 +52,7 @@ export function LibraryPanel({ tag, title, onClose, onOpen }: { tag?: string; ti
   );
 }
 
-export function BoothPanel({ booth, onClose, onOpen, initialTab }: { booth: Booth; onClose: () => void; onOpen: (m: MediaItem, list?: MediaItem[]) => void; initialTab?: 'chat' | 'meet' }) {
+export function BoothPanel({ booth, onClose, onOpen, initialTab }: { booth: Booth; onClose: () => void; onOpen: (m: MediaItem, list?: MediaItem[]) => void; initialTab?: BoothTab }) {
   const { me } = useApp();
   const [media] = useCollection('media');
   const [tab, setTab] = useState<'about' | 'brochures' | 'videos' | 'products' | 'lead' | 'chat' | 'meet'>(initialTab ?? 'about');
@@ -127,21 +127,30 @@ export function BoothPanel({ booth, onClose, onOpen, initialTab }: { booth: Boot
       {tab === 'about' && (
         <div className="space-y-4 p-5">
           <p className="whitespace-pre-wrap text-sm text-neutral-700">{booth.description || 'Welcome to our booth!'}</p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <Button variant="outline" onClick={() => setTab('meet')}>
-              <CalendarPlus size={15} /> Book a meeting
-            </Button>
-            <Button variant="outline" onClick={() => setTab('lead')}>
-              <Send size={15} /> Send a purchase enquiry
-            </Button>
-            <Button variant="outline" onClick={() => setTab('chat')}>
-              <MessageCircle size={15} /> Chat with representative
-            </Button>
-            {!!booth.products.length && (
-              <Button variant="outline" onClick={() => setTab('products')}>
-                <Package size={15} /> View products
-              </Button>
-            )}
+          <div className="grid gap-3 sm:grid-cols-2">
+            {([
+              ['meet', CalendarPlus, 'Book a meeting', 'Pick a 30-min slot'],
+              ['lead', Send, 'Purchase enquiry', 'Get a quote'],
+              ['chat', MessageCircle, 'Chat with us', repsOnline.length ? `${repsOnline[0].name.split(' ')[0]} is online` : 'We reply soon'],
+              ...(booth.products.length ? [['products', Package, 'Products', `${booth.products.length} items`]] : []),
+              ...(brochures.length ? [['brochures', FileText, 'Brochures', `${brochures.length} to download`]] : []),
+              ...(videos.length ? [['videos', PlayCircle, 'Videos', `${videos.length} to watch`]] : []),
+            ] as [typeof tab, typeof Send, string, string][]).map(([t, Icon, label, sub], i) => (
+              <button
+                key={t}
+                onClick={() => setTab(t)}
+                className="glass-card shine flex animate-fadeup items-center gap-3 rounded-2xl p-3 text-left"
+                style={{ animationDelay: `${i * 60}ms` }}
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-lg" style={{ background: booth.color ?? 'rgb(var(--brand))' }}>
+                  <Icon size={18} />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold">{label}</span>
+                  <span className="block truncate text-xs text-neutral-500">{sub}</span>
+                </span>
+              </button>
+            ))}
           </div>
         </div>
       )}

@@ -272,6 +272,8 @@ def spot(loc, target, energy, color='#ffffff', angle=35, blend=0.4, size=0.1):
     l.shadow_soft_size = size
     o = bpy.data.objects.new('spot', l)
     o.location = loc
+    o.visible_camera = False
+    o.visible_glossy = False
     bpy.context.collection.objects.link(o)
     d = Vector(target) - Vector(loc)
     o.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()

@@ -8,7 +8,7 @@ import { colorFor, initials } from '../lib/util';
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 export { cx };
 
-type BtnVariant = 'primary' | 'ghost' | 'outline' | 'danger' | 'success' | 'dark';
+type BtnVariant = 'primary' | 'ghost' | 'outline' | 'danger' | 'success' | 'dark' | 'glass';
 export function Button({
   variant = 'primary',
   size = 'md',
@@ -22,13 +22,14 @@ export function Button({
     danger: 'bg-red-600 text-white hover:bg-red-700',
     success: 'bg-emerald-600 text-white hover:bg-emerald-700',
     dark: 'bg-neutral-900 text-white hover:bg-black',
+    glass: 'glass-btn',
   };
   const s = { sm: 'px-2.5 py-1 text-xs', md: 'px-3.5 py-2 text-sm', lg: 'px-5 py-3 text-base' }[size];
   return (
     <button
       {...p}
       className={cx(
-        'inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition disabled:opacity-50 disabled:cursor-not-allowed',
+        'shine inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition active:scale-[.97] disabled:opacity-50 disabled:cursor-not-allowed',
         v[variant],
         s,
         className,

@@ -7,7 +7,7 @@ import { get as idbGet, set as idbSet } from 'idb-keyval';
 import type { Backend, LeaderRow, PresenceHandle, SignUpInput } from './types';
 import type { Change, CollectionName, Collections, LiveMessage, PresenceState, Profile } from '../types';
 import { computeLeaderboard, nowIso, uid } from '../util';
-import { previousPosters, seedDemo, SEED_VERSION } from '../seed';
+import { boothTemplateScene, previousPosters, seedDemo, SEED_VERSION } from '../seed';
 
 type Store = Record<string, Record<string, unknown>>;
 const KEY = (c: string) => `ve:${c}`;
@@ -133,6 +133,18 @@ function ensureSeed() {
     persist('booths');
   }
   localStorage.setItem('ve:craftPhotos', '1');
+  if (localStorage.getItem('ve:boothScene') !== '2') {
+    // add the single-booth 3D view + booth brand colours to existing demos without touching their edits
+    const tpl = load('scenes').booth_template as Collections['scenes'] | undefined;
+    if (!tpl || !tpl.updatedAt) load('scenes').booth_template = boothTemplateScene(); // replace only if never edited
+    const colours: Record<string, string> = { booth_banarasi: '#be185d', booth_chanderi: '#d97706', booth_kota: '#0891b2', booth_shg: '#7c3aed' };
+    Object.values(load('booths')).forEach((b: any) => {
+      if (!b.color && colours[b.id]) b.color = colours[b.id];
+    });
+    persist('scenes');
+    persist('booths');
+    localStorage.setItem('ve:boothScene', '2');
+  }
 }
 
 export function createLocalBackend(): Backend {

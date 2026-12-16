@@ -87,7 +87,7 @@ export function HubRail({ onOpen, badges }: { onOpen: (s: HubSection) => void; b
   return (
     <div className="glass absolute left-3 top-1/2 z-10 hidden -translate-y-1/2 flex-col gap-1 rounded-2xl p-1.5 shadow-2xl sm:flex">
       {HUB_ITEMS.map((i) => (
-        <button key={i.id} onClick={() => onOpen(i.id)} className="group relative rounded-xl p-2.5 text-white/80 transition hover:bg-white/15 hover:text-white" title={i.label}>
+        <button key={i.id} onClick={() => onOpen(i.id)} className="shine group relative rounded-xl p-2.5 text-white/80 transition duration-300 hover:scale-110 hover:bg-white/15 hover:text-white" title={i.label}>
           <i.icon size={18} />
           {badges[i.id] ? <span className="absolute right-1 top-1 min-w-[16px] rounded-full bg-red-600 px-1 text-[10px] font-bold leading-4">{badges[i.id]}</span> : null}
           <span className="pointer-events-none absolute left-12 top-1/2 -translate-y-1/2 whitespace-nowrap rounded-lg bg-black/80 px-2.5 py-1 text-xs opacity-0 transition group-hover:opacity-100">{i.label}</span>

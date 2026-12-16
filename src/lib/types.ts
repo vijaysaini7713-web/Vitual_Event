@@ -168,7 +168,11 @@ export type HotspotAction =
   | { type: 'leaderboard' }
   | { type: 'hub'; section: 'agenda' | 'speakers' | 'people' | 'exhibitors' | 'briefcase' | 'meetings' | 'quiz' | 'posters' | 'help' | 'profile' }
   | { type: 'tables' }
+  | { type: 'boothTab'; tab: BoothTab }
   | { type: 'none' };
+
+export type BoothTab = 'about' | 'brochures' | 'videos' | 'products' | 'lead' | 'chat' | 'meet';
+export type BoothBind = 'header' | 'brand' | 'video' | 'counter';
 
 export interface Hotspot {
   id: string;
@@ -186,6 +190,8 @@ export interface ScreenSlot {
   label: string;
   corners: [Pt, Pt, Pt, Pt]; // TL, TR, BR, BL
   mediaId?: string;
+  /** booth template scenes: filled from the booth being viewed */
+  bind?: BoothBind;
   fit: 'cover' | 'contain';
   clickAction?: HotspotAction;
 }
@@ -219,10 +225,12 @@ export interface Booth {
   description?: string;
   logoUrl?: string;
   bannerUrl?: string;
+  color?: string; // brand colour used for the generated booth graphics
+  slotMedia?: Partial<Record<BoothBind, string>>; // custom graphics per brand panel (media ids)
   brochureIds: string[];
   videoIds: string[];
   products: Product[];
-  sceneId?: string; // optional booth scene
+  sceneId?: string; // booth scene (defaults to the booth template)
 }
 
 export interface Session {

@@ -77,6 +77,7 @@ export function BoothEditor({ boothId }: { boothId?: string }) {
   const nav = useNavigate();
   const [booths] = useCollection('booths');
   const [media] = useCollection('media');
+  const [scenes] = useCollection('scenes');
   const orig = booths.find((b) => b.id === id);
   const [b, setB] = useState<Booth | null>(null);
   useEffect(() => {
@@ -114,7 +115,33 @@ export function BoothEditor({ boothId }: { boothId?: string }) {
           <Field label="Tagline"><input className={inputCls} value={b.tagline ?? ''} onChange={(e) => setB({ ...b, tagline: e.target.value })} /></Field>
           <Field label="About"><textarea rows={5} className={inputCls} value={b.description ?? ''} onChange={(e) => setB({ ...b, description: e.target.value })} /></Field>
           <Field label="Logo"><MediaPicker value={logoItem?.id} kinds={['image']} onChange={(m) => setB({ ...b, logoUrl: m?.url })} /></Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Brand colour">
+              <div className="flex gap-2">
+                <input type="color" value={b.color ?? '#be185d'} onChange={(e) => setB({ ...b, color: e.target.value })} className="h-10 w-14 rounded border" />
+                <input className={inputCls} value={b.color ?? ''} placeholder="#be185d" onChange={(e) => setB({ ...b, color: e.target.value })} />
+              </div>
+            </Field>
+            <Field label="3D booth view">
+              <select className={inputCls} value={b.sceneId ?? ''} onChange={(e) => setB({ ...b, sceneId: e.target.value || undefined })}>
+                <option value="">Standard booth (template)</option>
+                {scenes.filter((x) => x.id !== 'booth_template').map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            </Field>
+          </div>
           <Field label="Banner image (top of the booth window)"><MediaPicker value={bannerItem?.id} fallbackUrl={b.bannerUrl} kinds={['image']} onChange={(m) => setB({ ...b, bannerUrl: m?.url })} /></Field>
+        </Card>
+        <Card className="space-y-3 p-5 xl:col-span-2">
+          <div className="font-semibold">Brand panels in the 3D booth</div>
+          <p className="text-xs text-neutral-500">Leave empty to auto-generate from the booth name, tagline and colour. Upload your own artwork to replace a panel.</p>
+          <div className="grid gap-3 md:grid-cols-4">
+            {([['header', 'Header / fascia (10:1)'], ['brand', 'Side brand panel (2:3)'], ['video', 'Video wall (16:9)'], ['counter', 'Counter front (3:1)']] as const).map(([k, label]) => (
+              <Field key={k} label={label}>
+                <MediaPicker value={b.slotMedia?.[k]} kinds={k === 'video' ? ['video', 'image'] : ['image']} label="Auto" onChange={(m) => setB({ ...b, slotMedia: { ...(b.slotMedia ?? {}), [k]: m?.id } })} />
+              </Field>
+            ))}
+          </div>
+          <Button size="sm" variant="outline" onClick={() => window.open(`/event/booth/${b.id}`, '_blank')}>Preview 3D booth</Button>
         </Card>
         <Card className="space-y-4 p-5">
           <Field label="Company brochures (PDF)"><IdList ids={b.brochureIds} kinds={['pdf']} label="brochure" onChange={(brochureIds) => setB({ ...b, brochureIds })} /></Field>

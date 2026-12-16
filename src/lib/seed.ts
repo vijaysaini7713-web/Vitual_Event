@@ -210,13 +210,14 @@ export function seedDemo(put: Put) {
       ],
       slots: [{ id: 'ds1', label: 'Help desk screen', corners: corners('helpdesk', 'Help desk screen'), mediaId: 'm_help', fit: 'cover' }],
     },
+    boothTemplateScene(),
   ];
   scenes.forEach((s) => put('scenes', s));
 
   // ---------- booths ----------
   const booths: Booth[] = [
     {
-      id: 'booth_banarasi', name: 'Banarasi Handloom Cluster', tagline: 'Varanasi, Uttar Pradesh',
+      id: 'booth_banarasi', color: '#be185d', name: 'Banarasi Handloom Cluster', tagline: 'Varanasi, Uttar Pradesh',
       description: 'Pure silk Banarasi sarees with zari work, handwoven by master weavers. Wholesale & custom orders, GI-tagged.',
       bannerUrl: '/demo/craft/silk.jpg',
       brochureIds: ['m_b1'], videoIds: ['m_promo'],
@@ -225,9 +226,9 @@ export function seedDemo(put: Put) {
         { id: 'p2', name: 'Organza Dupatta', price: '₹ 4,200', imageUrl: '/demo/craft/organza.jpg', description: 'Lightweight, festive' },
       ],
     },
-    { id: 'booth_chanderi', name: 'Chanderi Handloom Cluster', tagline: 'Madhya Pradesh', bannerUrl: '/demo/craft/chanderi.jpg', description: 'Lightweight Chanderi cotton-silk with traditional butis.', brochureIds: ['m_b2'], videoIds: [], products: [{ id: 'p3', name: 'Chanderi Saree', price: '₹ 6,800', imageUrl: '/demo/craft/chanderi.jpg' }] },
-    { id: 'booth_kota', name: 'Kota Doria Cluster', tagline: 'Rajasthan', bannerUrl: '/demo/craft/kota.jpg', description: 'Fine chequered khat weave from Kaithoon.', brochureIds: [], videoIds: [], products: [{ id: 'p4', name: 'Kota Doria Saree', price: '₹ 3,600', imageUrl: '/demo/craft/kota.jpg', description: 'Teal khat weave with a gold border' }] },
-    { id: 'booth_shg', name: 'Samarth Self Help Group', tagline: 'Women artisans', bannerUrl: '/demo/craft/cushion.jpg', description: 'Embroidery, home textiles and gifting by 120 women artisans.', brochureIds: [], videoIds: [], products: [{ id: 'p5', name: 'Embroidered Cushion Cover', price: '₹ 950', imageUrl: '/demo/craft/cushion.jpg', description: 'Floral embroidery on cotton' }] },
+    { id: 'booth_chanderi', color: '#d97706', name: 'Chanderi Handloom Cluster', tagline: 'Madhya Pradesh', bannerUrl: '/demo/craft/chanderi.jpg', description: 'Lightweight Chanderi cotton-silk with traditional butis.', brochureIds: ['m_b2'], videoIds: [], products: [{ id: 'p3', name: 'Chanderi Saree', price: '₹ 6,800', imageUrl: '/demo/craft/chanderi.jpg' }] },
+    { id: 'booth_kota', color: '#0891b2', name: 'Kota Doria Cluster', tagline: 'Rajasthan', bannerUrl: '/demo/craft/kota.jpg', description: 'Fine chequered khat weave from Kaithoon.', brochureIds: [], videoIds: [], products: [{ id: 'p4', name: 'Kota Doria Saree', price: '₹ 3,600', imageUrl: '/demo/craft/kota.jpg', description: 'Teal khat weave with a gold border' }] },
+    { id: 'booth_shg', color: '#7c3aed', name: 'Samarth Self Help Group', tagline: 'Women artisans', bannerUrl: '/demo/craft/cushion.jpg', description: 'Embroidery, home textiles and gifting by 120 women artisans.', brochureIds: [], videoIds: [], products: [{ id: 'p5', name: 'Embroidered Cushion Cover', price: '₹ 950', imageUrl: '/demo/craft/cushion.jpg', description: 'Floral embroidery on cotton' }] },
   ];
   booths.forEach((b) => put('booths', b));
 
@@ -281,4 +282,32 @@ export function seedDemo(put: Put) {
     },
   ];
   quizzes.forEach((q) => put('quizzes', q));
+}
+
+/** Single-booth 3D view used for every booth; its panels are filled with that booth's branding. */
+export function boothTemplateScene(): Scene {
+  const pin = (id: string, label: string, key: string, tab: import('./types').BoothTab, style: Hotspot['style'] = 'pill'): Hotspot => ({ id, label, ...at('booth', key), style, action: { type: 'boothTab', tab } });
+  return {
+    id: 'booth_template',
+    name: 'Booth (template)',
+    inNav: false,
+    navOrder: 99,
+    backgroundKind: 'image',
+    backgroundUrl: '/demo/scenes/booth.jpg',
+    hotspots: [
+      { id: 'bt_about', label: 'About us', x: 29.3, y: 50, style: 'pill', action: { type: 'boothTab', tab: 'about' } },
+      pin('bt_video', 'Watch videos', 'video', 'videos'),
+      pin('bt_products', 'Products', 'products', 'products'),
+      pin('bt_chat', 'Talk to us', 'chat', 'chat'),
+      pin('bt_enquire', 'Enquiry', 'enquire', 'lead'),
+      pin('bt_brochures', 'Brochures', 'brochures', 'brochures'),
+      pin('bt_meet', 'Book a meeting', 'meeting', 'meet'),
+    ],
+    slots: [
+      { id: 'bs_header', label: 'Header', bind: 'header', corners: corners('booth', 'Header'), fit: 'cover' },
+      { id: 'bs_brand', label: 'Brand panel', bind: 'brand', corners: corners('booth', 'Brand panel'), fit: 'cover' },
+      { id: 'bs_video', label: 'Video wall', bind: 'video', corners: corners('booth', 'Video wall'), fit: 'cover', clickAction: { type: 'boothTab', tab: 'videos' } },
+      { id: 'bs_counter', label: 'Counter front', bind: 'counter', corners: corners('booth', 'Counter front'), fit: 'cover' },
+    ],
+  };
 }
