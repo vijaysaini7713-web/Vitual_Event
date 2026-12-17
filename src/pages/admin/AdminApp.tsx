@@ -17,7 +17,8 @@ import SettingsPage from './Settings';
 import EngagementPage, { MeetingsAdmin } from './Engagement';
 import EventsPage, { openEvent, useEvents } from './Events';
 import AiStudio from './AiStudio';
-import { EVENT_ID } from '../../lib/eventScope';
+import { EVENT_ID, IS_SAAS, leaveEvent } from '../../lib/eventScope';
+import { PublishBar } from './PublishBar';
 import { CalendarRange, Wand2 } from 'lucide-react';
 import { Sparkles, CalendarClock } from 'lucide-react';
 import { backend } from '../../lib/backend';
@@ -44,7 +45,7 @@ export default function AdminApp() {
   const [events] = useEvents();
   const links = staff
     ? [
-        ...(admin ? [{ to: '/admin/events', label: 'All events', icon: CalendarRange }] : []),
+        ...(admin && !IS_SAAS ? [{ to: '/admin/events', label: 'All events', icon: CalendarRange }] : []),
         { to: '/admin', label: 'Live overview', icon: LayoutDashboard, end: true },
         ...(admin ? [{ to: '/admin/scenes', label: 'Scenes & touch points', icon: Film }, { to: '/admin/media', label: 'Media library', icon: Image }, { to: '/admin/booths', label: 'Booths', icon: Store }, { to: '/admin/ai', label: 'AI studio', icon: Wand2 }] : []),
         { to: '/admin/sessions', label: 'Sessions & live stage', icon: Mic2 },
@@ -67,7 +68,10 @@ export default function AdminApp() {
       <aside className={cx('fixed inset-y-0 left-0 z-30 flex w-64 flex-col bg-neutral-900 text-white transition lg:static lg:translate-x-0', open ? 'translate-x-0' : '-translate-x-full')}>
         <div className="border-b border-white/10 p-4">
           <div className="text-xs uppercase tracking-widest text-white/40">{staff ? (admin ? 'Super Admin' : 'Moderator') : 'Exhibitor'}</div>
-          {admin && events.length > 1 ? (
+          {IS_SAAS && admin && (
+            <button onClick={() => leaveEvent('/account')} className="mb-1 text-left text-xs text-white/60 hover:text-white">← My events</button>
+          )}
+          {admin && !IS_SAAS && events.length > 1 ? (
             <select
               className="mt-0.5 w-full truncate rounded-md border border-white/15 bg-white/10 px-1.5 py-1 text-sm font-semibold text-white"
               value={EVENT_ID}
@@ -80,6 +84,7 @@ export default function AdminApp() {
             <div className="truncate font-semibold">{settings?.name}</div>
           )}
           {backend.mode === 'demo' && <div className="mt-1 inline-block rounded bg-amber-400 px-1.5 text-[10px] font-bold text-black">DEMO MODE</div>}
+          {admin && <PublishBar />}
         </div>
         <nav className="flex-1 space-y-0.5 overflow-auto p-2" onClick={() => setOpen(false)}>
           {links.map((l) => (

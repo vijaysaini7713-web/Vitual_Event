@@ -5,6 +5,7 @@ import type {
   LiveMessage,
   PresenceState,
   PlatformEvent,
+  VenueBrief,
   Profile,
 } from '../types';
 
@@ -15,6 +16,8 @@ export interface EmailLoginResult {
   needsCode?: boolean;
   /** demo mode only: the code, shown on screen because no email is sent */
   demoCode?: string;
+  /** open registration: ask the person's name, then call emailLogin again with it */
+  needsName?: boolean;
 }
 
 export interface CreateEventOptions {
@@ -49,7 +52,7 @@ export interface Backend {
 
   // ---- auth: email only, for people on the event's list ----
   getSessionUserId(): Promise<string | null>;
-  emailLogin(email: string): Promise<EmailLoginResult>;
+  emailLogin(email: string, name?: string): Promise<EmailLoginResult>;
   verifyCode(email: string, code: string): Promise<Profile>;
   signOut(): Promise<void>;
   /** demo only: built-in accounts, shown as example emails on the login page */
@@ -67,7 +70,10 @@ export interface Backend {
 
   // ---- AI (null = not available, caller falls back) ----
   aiChat(messages: AiMessage[]): Promise<string | null>;
-  aiImage(prompt: string, width: number, height: number, seed?: number): Promise<Blob>;
+  /** one artwork; returns a URL ready to use. With a brief, the prompt is written on the server. */
+  aiImage(prompt: string, width: number, height: number, opts?: { seed?: number; brief?: Partial<VenueBrief> }): Promise<string>;
+  /** redesign a venue zone keeping its layout (base = our 3D layout image) */
+  aiVenue(zone: string, brief: Partial<VenueBrief> & { eventName?: string }, baseUrl: string, logoUrl?: string): Promise<string>;
 
   // ---- data ----
   list<K extends CollectionName>(col: K): Promise<Collections[K][]>;

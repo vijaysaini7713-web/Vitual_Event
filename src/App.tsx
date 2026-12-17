@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { backend } from './lib/backend';
+import { EVENT_ID, IS_SAAS } from './lib/eventScope';
 import { AppContext } from './lib/hooks';
 import type { EventSettings, Profile } from './lib/types';
 import { setTrackerUser, track } from './lib/tracker';
@@ -34,7 +35,7 @@ function Centered({ title, children }: { title: string; children: React.ReactNod
   );
 }
 
-export default function App() {
+function EventShell() {
   const [me, setMe] = useState<Profile | null>(null);
   const [settings, setSettings] = useState<EventSettings | null>(null);
   const [ready, setReady] = useState(false);
@@ -88,6 +89,13 @@ export default function App() {
 
   if (!ready) return <div className="flex h-full items-center justify-center bg-neutral-950 text-white/60">Loading…</div>;
 
+  if (IS_SAAS && !settings)
+    return (
+      <Centered title="Event not found">
+        This event link does not exist or was removed. <a className="underline" href="/" onClick={() => sessionStorage.removeItem('ve:tabEvent')}>Go to the home page</a>
+      </Centered>
+    );
+
   const home = me ? (isStaff(me.role) ? '/admin' : me.role === 'exhibitor' ? '/admin/booth' : '/event') : '/';
 
   return (
@@ -109,4 +117,17 @@ export default function App() {
       </Suspense>
     </AppContext.Provider>
   );
+}
+
+const PlatformApp = lazy(() => import('./pages/platform/PlatformApp'));
+
+/** SaaS mode: the site root is the platform; inside /e/<event> it is that event. Demo mode: always an event. */
+export default function App() {
+  if (IS_SAAS && !EVENT_ID)
+    return (
+      <Suspense fallback={<div className="flex h-full items-center justify-center text-neutral-500">Loading…</div>}>
+        <PlatformApp />
+      </Suspense>
+    );
+  return <EventShell />;
 }

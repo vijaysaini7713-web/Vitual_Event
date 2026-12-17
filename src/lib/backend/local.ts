@@ -318,7 +318,8 @@ export function createLocalBackend(): Backend {
       return null;
     },
 
-    async emailLogin(raw) {
+    async emailLogin(raw, name) {
+      void name;
       const email = raw.trim().toLowerCase();
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Please enter a valid email address.');
       let prof = (Object.values(load('profiles')) as Profile[]).find((p) => p.email.toLowerCase() === email);
@@ -429,8 +430,16 @@ export function createLocalBackend(): Backend {
     async aiChat() {
       return null; // demo: the concierge answers from the event's own data (see lib/ai.ts)
     },
-    async aiImage(prompt, width, height, seed) {
-      return pollinationsImage(prompt, width, height, seed);
+    async aiImage(prompt, width, height, opts) {
+      const blob = await pollinationsImage(prompt, width, height, opts?.seed);
+      return b.upload(new File([blob], `ai-${Date.now()}.jpg`, { type: blob.type || 'image/jpeg' }));
+    },
+    async aiVenue(zone, brief, baseUrl) {
+      // demo: no layout-keeping model without a key – make a themed picture of the zone instead
+      void baseUrl;
+      const prompt = `${zone} of a virtual event venue for "${brief.eventName ?? ''}", ${brief.style ?? ''}, colours ${(brief.colors ?? []).join(' ')}, ${brief.mood ?? ''}, wide 16:9 architectural visualisation, no people, no text`;
+      const blob = await pollinationsImage(prompt, 1600, 900);
+      return b.upload(new File([blob], `ai-${zone}-${Date.now()}.jpg`, { type: blob.type || 'image/jpeg' }));
     },
 
     async list(col) {

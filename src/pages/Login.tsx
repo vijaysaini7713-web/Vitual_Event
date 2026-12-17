@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { backend } from '../lib/backend';
+import { IS_SAAS, leaveEvent } from '../lib/eventScope';
 import { useApp, useResolvedUrl } from '../lib/hooks';
 import type { Profile } from '../lib/types';
 import { track, setTrackerUser } from '../lib/tracker';
@@ -13,6 +14,9 @@ export default function Login() {
   const { settings, setMe } = useApp();
   const nav = useNavigate();
   const [step, setStep] = useState<'email' | 'code'>('email');
+  const [askName, setAskName] = useState(false);
+  const [name, setName] = useState('');
+  const open = settings?.entry === 'open';
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [demoCode, setDemoCode] = useState<string | undefined>();
@@ -38,7 +42,11 @@ export default function Login() {
     setBusy(true);
     setError('');
     try {
-      const r = await backend.emailLogin(value);
+      const r = await backend.emailLogin(value, askName ? name.trim() : undefined);
+      if (r.needsName) {
+        setAskName(true);
+        return;
+      }
       if (r.profile) return done(r.profile);
       if (r.needsCode) {
         setDemoCode(r.demoCode);
@@ -100,7 +108,9 @@ export default function Login() {
               <div>
                 <div className="text-xs font-bold uppercase tracking-[.18em] text-brand">Enter the event</div>
                 <h2 className="mt-1 font-display text-4xl">Welcome</h2>
-                <p className="mt-2 text-sm leading-6 text-stone-600">Use the email address you registered with. Only guests on the event list can enter.</p>
+                <p className="mt-2 text-sm leading-6 text-stone-600">
+                  {open ? 'Enter your email to join the event.' : 'Use the email address you registered with. Only guests on the event list can enter.'}
+                </p>
               </div>
               <Field label="Email address">
                 <input
@@ -118,11 +128,22 @@ export default function Login() {
                   placeholder="you@company.com"
                 />
               </Field>
+              {askName && (
+                <Field label="Your name">
+                  <input className={inputCls} required autoFocus value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="As it should appear to others" />
+                </Field>
+              )}
               {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-              <Button size="lg" className="w-full" disabled={busy || !email.trim()}>
+              <Button size="lg" className="w-full" disabled={busy || !email.trim() || (askName && !name.trim())}>
                 {busy ? 'Checking…' : 'Enter event'} <ArrowRight size={18} />
               </Button>
-              <p className="text-center text-xs text-stone-500">Not on the list? Please contact the event organiser.</p>
+              {!open && <p className="text-center text-xs text-stone-500">Not on the list? Please contact the event organiser.</p>}
+              {IS_SAAS && (
+                <p className="text-center text-xs text-stone-500">
+                  Organiser?{' '}
+                  <button type="button" className="font-semibold text-brand underline" onClick={() => leaveEvent('/login')}>Log in to manage your event</button>
+                </p>
+              )}
               {settings?.privacyNotice && <p className="text-[11px] leading-4 text-stone-400">{settings.privacyNotice}</p>}
             </form>
           ) : (

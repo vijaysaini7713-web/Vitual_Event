@@ -7,7 +7,6 @@ import type { Backend, PresenceHandle } from './types';
 import type { CollectionName, LiveMessage, PlatformEvent, PresenceState, Profile } from '../types';
 import { uid } from '../util';
 import { EVENT_ID } from '../eventScope';
-import { pollinationsImage } from '../aiFree';
 import { seedDemo } from '../seed';
 
 const TABLE: Record<CollectionName, string> = {
@@ -47,11 +46,15 @@ function fromRow(col: CollectionName, r: Row) {
   return { ...r.data, id: r.id } as unknown;
 }
 
+/** The shared client (platform pages use it for organiser accounts). */
+export let supabaseClient: SupabaseClient | null = null;
+
 export function createSupabaseBackend(url: string, key: string): Backend {
   const sb: SupabaseClient = createClient(url, key, {
     realtime: { params: { eventsPerSecond: 20 } },
     global: { headers: { 'x-ve-event': EV } },
   });
+  supabaseClient = sb;
   const livekitUrl = import.meta.env.VITE_LIVEKIT_URL as string | undefined;
 
   // ---------- shared realtime room (presence + reactions) ----------
@@ -164,9 +167,10 @@ export function createSupabaseBackend(url: string, key: string): Backend {
       const { data } = await sb.auth.getSession();
       return data.session?.user.id ?? null;
     },
-    async emailLogin(raw) {
+    async emailLogin(raw, name) {
       const email = raw.trim().toLowerCase();
-      const r = await callFn<{ mode: 'token' | 'code'; token_hash?: string }>('event-login', { action: 'start', event: EV, email });
+      const r = await callFn<{ mode: 'token' | 'code' | 'name'; token_hash?: string }>('event-login', { action: 'start', event: EV, email, name });
+      if (r.mode === 'name') return { needsName: true };
       if (r.mode === 'code') {
         const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
         if (error) throw new Error(error.message);
@@ -396,15 +400,13 @@ export function createSupabaseBackend(url: string, key: string): Backend {
         return null;
       }
     },
-    async aiImage(prompt, width, height, seed) {
-      try {
-        const r = await callFn<{ b64?: string; url?: string }>('ai', { kind: 'image', event: EV, prompt, width, height });
-        if (r.b64) return await (await fetch(`data:image/png;base64,${r.b64}`)).blob();
-        if (r.url) return await (await fetch(r.url)).blob();
-      } catch {
-        /* no key configured – use the free service */
-      }
-      return pollinationsImage(prompt, width, height, seed);
+    async aiImage(prompt, width, height, opts) {
+      const r = await callFn<{ url: string }>('ai', { kind: 'image', event: EV, purpose: prompt, width, height, brief: opts?.brief ?? {} });
+      return r.url;
+    },
+    async aiVenue(zone, brief, baseUrl, logoUrl) {
+      const r = await callFn<{ url: string }>('ai', { kind: 'venue', event: EV, zone, brief, base: baseUrl, logo: logoUrl });
+      return r.url;
     },
   };
   return b;

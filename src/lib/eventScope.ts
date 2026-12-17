@@ -22,15 +22,30 @@ function fromUrl(): string | null {
   return q ? slugify(q) : null;
 }
 
+/**
+ * SaaS mode (an online database is configured): the site root is the platform (landing page, organiser
+ * accounts); a tab is inside an event only after opening /e/<event> or "Manage" from My events.
+ * Demo mode: everything is an event, the first one is "main".
+ */
+export const IS_SAAS = !!(import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY);
+
 function detect(): string {
-  const id = fromUrl() || sessionStorage.getItem(TAB_KEY) || localStorage.getItem(LAST_KEY) || 'main';
-  sessionStorage.setItem(TAB_KEY, id);
-  localStorage.setItem(LAST_KEY, id);
+  const id = fromUrl() || sessionStorage.getItem(TAB_KEY) || (IS_SAAS ? '' : localStorage.getItem(LAST_KEY) || 'main');
+  if (id) {
+    sessionStorage.setItem(TAB_KEY, id);
+    localStorage.setItem(LAST_KEY, id);
+  }
   return id;
 }
 
-/** The event of this tab (fixed for the lifetime of the page). */
+/** The event of this tab (fixed for the lifetime of the page). Empty on the platform pages (SaaS mode). */
 export const EVENT_ID = detect();
+
+/** Leave the event and go to a platform page such as /account (full reload). */
+export function leaveEvent(path = '/account') {
+  sessionStorage.removeItem(TAB_KEY);
+  location.assign(path);
+}
 
 /** Move this tab to another event (full reload so every cache and channel starts clean). */
 export function switchEvent(id: string, path = '/') {

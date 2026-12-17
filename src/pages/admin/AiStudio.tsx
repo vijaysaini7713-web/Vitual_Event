@@ -8,6 +8,7 @@ import type { MediaItem } from '../../lib/types';
 import { nowIso, uid } from '../../lib/util';
 import { Badge, Button, cx, Field, inputCls, toast } from '../../components/ui';
 import { Card, PageHeader } from './AdminApp';
+import { VenueWizard } from './VenueWizard';
 
 type Job = { target: ImageTarget; state: 'waiting' | 'working' | 'done' | 'error'; media?: MediaItem; error?: string };
 
@@ -33,6 +34,7 @@ export default function AiStudio() {
   const [running, setRunning] = useState(false);
   const [custom, setCustom] = useState('');
   const [imgKey, setImgKey] = useState(getImageKey());
+  const [tab, setTab] = useState<'venue' | 'screens'>('venue');
 
   const style = STYLE_PRESETS.find((p) => p.id === preset)?.prompt ?? '';
   const fullTheme = [theme, style].filter(Boolean).join(', ');
@@ -99,9 +101,10 @@ export default function AiStudio() {
   };
 
   const makeOne = async (t: ImageTarget, prompt: string, seed: number) => {
-    const blob = await backend.aiImage(prompt, t.width, t.height, seed);
-    const file = new File([blob], `ai-${t.key.replace(/[^a-z0-9]+/gi, '-')}.jpg`, { type: blob.type || 'image/jpeg' });
-    const url = await backend.upload(file);
+    // with the online AI, only the purpose + the organiser's answers are sent; the server writes the prompt
+    const url = free
+      ? await backend.aiImage(prompt, t.width, t.height, { seed })
+      : await backend.aiImage(t.purpose, t.width, t.height, { brief: { ...settings?.brief, style: fullTheme, eventName: settings?.name } as never });
     const m: MediaItem = { id: uid('m_ai_'), name: `AI · ${t.label}`, kind: 'image', url, tags: ['ai', preset], createdAt: nowIso() };
     await backend.put('media', m);
     return m;
@@ -138,7 +141,17 @@ export default function AiStudio() {
 
   return (
     <div>
-      <PageHeader title="AI studio" sub="Create a matching set of images for your venue in one theme. They are saved to the media library and can go straight onto the screens." />
+      <PageHeader title="AI studio" sub="Design your whole venue with AI, or create single images for screens and banners. Everything is saved to the media library." />
+      <div className="flex gap-1 px-6 pt-5">
+        {(['venue', 'screens'] as const).map((t) => (
+          <button key={t} onClick={() => setTab(t)} className={cx('rounded-full px-4 py-1.5 text-sm font-medium', tab === t ? 'bg-neutral-900 text-white' : 'bg-white text-neutral-600 hover:bg-neutral-50')}>
+            {t === 'venue' ? 'Design my venue' : 'Screens & banners'}
+          </button>
+        ))}
+      </div>
+      {tab === 'venue' ? (
+        <div className="p-6"><VenueWizard /></div>
+      ) : (
       <div className="grid gap-4 p-6 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-4">
           <Card className="space-y-3 p-5">
@@ -255,6 +268,7 @@ export default function AiStudio() {
           </p>
         </Card>
       </div>
+      )}
     </div>
   );
 }

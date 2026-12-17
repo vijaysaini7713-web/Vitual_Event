@@ -66,8 +66,24 @@ export interface EventSettings {
   tableSeats?: number;
   /** AI features: concierge for attendees, theme for generated images */
   ai?: AiSettings;
+  /** who may enter: only the guest list, or anyone with the link (name + email) */
+  entry?: 'list' | 'open';
+  /** AI studio answers, used to build image prompts on the server */
+  brief?: VenueBrief;
   startsAt?: string;
   endsAt?: string;
+}
+
+export interface VenueBrief {
+  zones: string[]; // lobby, auditorium, hall, lounge, resource, helpdesk
+  features: string[]; // live, meetings, tables, quiz, certificates, concierge
+  industry?: string;
+  style?: string;
+  colors?: string[];
+  mood?: string;
+  notes?: string;
+  logoUrl?: string;
+  creativeUrls?: string[];
 }
 
 export interface AiSettings {
@@ -217,6 +233,8 @@ export interface ScreenSlot {
   bind?: BoothBind;
   fit: 'cover' | 'contain';
   clickAction?: HotspotAction;
+  /** branding placeholder: the organiser's logo / banner goes here (AI studio fills it, Scenes → Change branding) */
+  branding?: 'logo' | 'banner' | 'poster' | 'video';
 }
 
 /** Exhibition hall: booths are placed automatically in a front and a back row. */

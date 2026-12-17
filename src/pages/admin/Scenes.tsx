@@ -1,6 +1,6 @@
 import { orderedBooths, placeBooths } from '../../lib/hall';
 import { boothColor, boothPanelItem } from '../../lib/boothArt';
-import { ArrowLeft, Copy, Eye, MonitorPlay, MousePointerClick, Plus, Save, Square, Trash2 } from 'lucide-react';
+import { ArrowLeft, Copy, Eye, ImageUp, MonitorPlay, MousePointerClick, Plus, Save, Square, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { backend } from '../../lib/backend';
@@ -315,6 +315,38 @@ export function SceneEditorPage() {
                 <Button size="sm" variant="danger" onClick={delSel}><Trash2 size={14} /> Remove</Button>
               </div>
               <Field label="Name"><input className={inputCls} value={slot.label} onChange={(e) => patchSlot({ label: e.target.value })} /></Field>
+              {!slot.bind && (
+                <div className="rounded-xl border border-fuchsia-200 bg-fuchsia-50 p-3">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-fuchsia-900">
+                    <ImageUp size={15} /> {slot.branding ? `Branding place (${slot.branding})` : 'Screen content'}
+                  </div>
+                  <p className="mt-1 text-xs text-fuchsia-900/70">Upload your logo, banner or poster and it shows here straight away.</p>
+                  <label className="mt-2 flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-white px-3 py-2 text-sm font-semibold text-fuchsia-700 shadow-sm hover:bg-fuchsia-100">
+                    <ImageUp size={15} /> Change branding image
+                    <input
+                      type="file"
+                      accept="image/*,video/mp4"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        toast('Uploading…');
+                        const url = await backend.upload(file);
+                        const m = { id: uid('m_'), name: `${slot.label} – ${file.name}`, kind: (file.type.startsWith('video') ? 'video' : 'image') as 'image' | 'video', url, tags: ['branding'], createdAt: nowIso() };
+                        await backend.put('media', m);
+                        patchSlot({ mediaId: m.id });
+                        toast('Branding updated – press Save to publish it', 'success');
+                      }}
+                    />
+                  </label>
+                  <select className={cx(inputCls, 'mt-2')} value={slot.branding ?? ''} onChange={(e) => patchSlot({ branding: (e.target.value || undefined) as ScreenSlot['branding'] })}>
+                    <option value="">Not a branding place</option>
+                    <option value="logo">Branding place: logo</option>
+                    <option value="banner">Branding place: banner</option>
+                    <option value="poster">Branding place: poster</option>
+                  </select>
+                </div>
+              )}
               <Field label="Booth branding (booth template scenes)" hint="Bound panels show the visited booth's own graphics.">
                 <select className={inputCls} value={slot.bind ?? ''} onChange={(e) => patchSlot({ bind: (e.target.value || undefined) as never })}>
                   <option value="">— not bound (fixed content) —</option>

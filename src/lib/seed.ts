@@ -98,6 +98,131 @@ export function extraBooths(): Booth[] {
   ];
 }
 
+
+// ---------- template for a new DIY event (3D venue with branding placeholders) ----------
+/** Placeholder artwork that tells the organiser where their branding goes. */
+export function brandingPlaceholder(kind: 'logo' | 'banner' | 'poster', color = '#be185d') {
+  const portrait = kind === 'poster';
+  const w = portrait ? 900 : 1600;
+  const h = portrait ? 1600 : 900;
+  const label = kind === 'logo' ? 'YOUR LOGO HERE' : kind === 'banner' ? 'YOUR BANNER HERE' : 'YOUR POSTER HERE';
+  return enc(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${color}"/><stop offset="1" stop-color="#111827"/></linearGradient></defs><rect width="${w}" height="${h}" fill="url(#g)"/><rect x="${w * 0.06}" y="${h * 0.08}" width="${w * 0.88}" height="${h * 0.84}" rx="28" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="6" stroke-dasharray="26 18"/><text x="50%" y="${h / 2 - 10}" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-weight="800" font-size="${portrait ? 78 : 92}" fill="#fff" letter-spacing="6">${label}</text><text x="50%" y="${h / 2 + 70}" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="${portrait ? 36 : 40}" fill="#fff" fill-opacity=".8">Admin → Scenes → click this screen → Change branding</text></svg>`);
+}
+
+/** The 3D venue (Blender renders) with every screen marked as a branding place. */
+export function studioScenes(): Scene[] {
+  const bg = (n: string) => `/demo/scenes/${n}.jpg`;
+  const pill = (id: string, label: string, p: { x: number; y: number }, action: Hotspot['action'], style: Hotspot['style'] = 'pill'): Hotspot => ({ id, label, ...p, style, action });
+  const areaHs = (id: string, label: string, a: { x: number; y: number; w: number; h: number }, action: Hotspot['action']): Hotspot => ({ id, label, ...a, style: 'area', action });
+  const slot = (id: string, scene: string, label: string, branding: ScreenSlot['branding'], mediaId: string, clickAction?: Hotspot['action']): ScreenSlot => ({
+    id, label, corners: corners(scene, label), mediaId, fit: 'cover', branding, ...(clickAction ? { clickAction } : {}),
+  });
+  return [
+    {
+      id: 'lobby', name: 'Lobby', inNav: true, navOrder: 1, backgroundKind: 'image', backgroundUrl: bg('lobby'),
+      hotspots: [
+        pill('h_aud', 'Auditorium', at('lobby', 'auditorium'), { type: 'scene', sceneId: 'auditorium' }),
+        pill('h_hall', 'Exhibition Zone', at('lobby', 'hall'), { type: 'scene', sceneId: 'hall' }),
+        pill('h_lounge', 'Networking Lounge', at('lobby', 'lounge'), { type: 'scene', sceneId: 'lounge' }),
+        pill('h_help', 'Help Desk', at('lobby', 'helpdesk'), { type: 'scene', sceneId: 'helpdesk' }, 'pulse'),
+        pill('h_res', 'Resource Center', at('lobby', 'resource'), { type: 'scene', sceneId: 'resource' }, 'pulse'),
+        pill('h_lb', 'Leaderboard', at('lobby', 'leaderboard'), { type: 'leaderboard' }, 'pulse'),
+      ],
+      slots: [
+        slot('s_main', 'lobby', 'Main LED wall', 'banner', 'm_brand_banner'),
+        slot('s_tl', 'lobby', 'Left totem', 'poster', 'm_brand_poster'),
+        slot('s_tr', 'lobby', 'Right totem', 'logo', 'm_brand_poster', { type: 'stage' }),
+      ],
+    },
+    {
+      id: 'auditorium', name: 'Auditorium', inNav: true, navOrder: 2, backgroundKind: 'image', backgroundUrl: bg('auditorium'),
+      hotspots: [
+        areaHs('a_screen', 'Join Live Session', areaOf('auditorium', 'screen'), { type: 'stage' }),
+        pill('a_agenda', 'Agenda', { x: 50, y: 84 }, { type: 'hub', section: 'agenda' }, 'pulse'),
+      ],
+      slots: [
+        slot('as1', 'auditorium', 'Stage screen', 'banner', 'm_brand_banner'),
+        slot('as2', 'auditorium', 'Left screen', 'logo', 'm_brand_logo'),
+        slot('as3', 'auditorium', 'Right screen', 'logo', 'm_brand_logo'),
+      ],
+    },
+    hallScene(),
+    {
+      id: 'lounge', name: 'Networking Lounge', inNav: true, navOrder: 4, backgroundKind: 'image', backgroundUrl: bg('lounge'),
+      hotspots: [
+        pill('l_tables', 'Networking Tables', { x: 50, y: 72 }, { type: 'tables' }),
+        pill('l_chat', 'Group Chat', at('lounge', 'chat'), { type: 'chat', room: 'lounge' }, 'pulse'),
+        pill('l_ai', 'AI Matchmaking', { x: 22, y: 62 }, { type: 'hub', section: 'people' }, 'pulse'),
+        pill('l_cards', 'Business Cards', { x: 78, y: 62 }, { type: 'hub', section: 'people' }, 'pulse'),
+      ],
+      slots: [slot('ls1', 'lounge', 'Lounge screen', 'banner', 'm_brand_banner')],
+    },
+    {
+      id: 'resource', name: 'Resource Center', inNav: true, navOrder: 5, backgroundKind: 'image', backgroundUrl: bg('resource'),
+      hotspots: [
+        pill('r_b', 'Brochures', at('resource', 'brochures'), { type: 'library', tag: 'brochure', title: 'Brochures' }),
+        pill('r_v', 'Video Library', at('resource', 'videos'), { type: 'library', tag: 'video', title: 'Video Library' }),
+        pill('r_bc', 'My Briefcase', { x: 50, y: 86 }, { type: 'hub', section: 'briefcase' }, 'pulse'),
+      ],
+      slots: [
+        slot('rs1', 'resource', 'Brochures kiosk', 'poster', 'm_brand_poster', { type: 'library', tag: 'brochure', title: 'Brochures' }),
+        slot('rs2', 'resource', 'Video kiosk', 'poster', 'm_brand_poster', { type: 'library', tag: 'video', title: 'Video Library' }),
+      ],
+    },
+    {
+      id: 'helpdesk', name: 'Help Desk', inNav: true, navOrder: 6, backgroundKind: 'image', backgroundUrl: bg('helpdesk'),
+      hotspots: [
+        pill('d1', 'Chat with Help Desk', at('helpdesk', 'desk'), { type: 'chat', room: 'helpdesk' }),
+        pill('d2', 'FAQs', { x: 30, y: 72 }, { type: 'hub', section: 'help' }, 'pulse'),
+        pill('d3', 'Feedback & Quiz', { x: 70, y: 72 }, { type: 'hub', section: 'quiz' }, 'pulse'),
+      ],
+      slots: [slot('ds1', 'helpdesk', 'Help desk screen', 'logo', 'm_brand_logo')],
+    },
+    boothTemplateScene(),
+  ];
+}
+
+/** Everything a brand-new event starts with. */
+export function newEventContent(name: string, tagline: string, brandColor: string, sample: boolean) {
+  const t = new Date().toISOString();
+  const settings: EventSettings = {
+    id: 'main', name, tagline, brandColor, startSceneId: 'lobby', entry: 'list',
+    requireApproval: false, allowSelfRegister: false, leaderboardEnabled: true,
+    privacyNotice: 'We record your attendance and activity during this event for reports and certificates.',
+    translationLanguages: ['en', 'hi'],
+    attention: { enabled: true, idleMinMinutes: 4, idleMaxMinutes: 7, responseSeconds: 45, maxPings: 3, strictLogout: false },
+    certificate: { enabled: true, minPercent: 60, title: 'Certificate of Participation', body: 'This is to certify that {name} attended "{session}" at {event} for {minutes} minutes.' },
+    faqs: [
+      { q: 'How do I visit a booth?', a: 'Open the Exhibition Zone and click a booth. Use Chat, Book meeting or Enquire to connect.' },
+      { q: 'How do I ask the speaker a question?', a: 'In a live session use Q&A, or press “Raise hand” and “Speak now” when the speaker allows you.' },
+      { q: 'How do I get my certificate?', a: 'After a session ends, open your profile menu (top right) → Certificate.' },
+    ],
+    loungeTables: 6,
+    tableSeats: 6,
+    ai: { concierge: true, matchmaking: true, theme: '' },
+  } as EventSettings;
+  const media: MediaItem[] = [
+    { id: 'm_brand_logo', name: 'Branding – logo place', kind: 'image', url: brandingPlaceholder('logo', brandColor), tags: ['branding'], createdAt: t },
+    { id: 'm_brand_banner', name: 'Branding – banner place', kind: 'image', url: brandingPlaceholder('banner', brandColor), tags: ['branding'], createdAt: t },
+    { id: 'm_brand_poster', name: 'Branding – poster place', kind: 'image', url: brandingPlaceholder('poster', brandColor), tags: ['branding'], createdAt: t },
+  ];
+  const palette = ['#be185d', '#0891b2', '#d97706', '#7c3aed', '#16a34a', '#dc2626'];
+  const booths: Booth[] = sample
+    ? ['Exhibitor One', 'Exhibitor Two', 'Exhibitor Three', 'Exhibitor Four'].map((n, i) => ({
+        id: `booth_${i + 1}`, name: n, tagline: 'Your tagline here', color: palette[i],
+        description: 'Tell visitors who you are and what you offer. Edit this booth in Admin → Booths.',
+        bannerUrl: brandingPlaceholder('banner', palette[i]), brochureIds: [], videoIds: [], products: [],
+      }))
+    : [];
+  const sessions: Session[] = sample
+    ? [{
+        id: 'sess_open', title: 'Opening keynote', description: 'Welcome to the event.', speakerIds: [], status: 'scheduled',
+        streamMode: 'livekit', seatRows: 8, seatCols: 12, sourceLanguage: 'en', startsAt: new Date(Date.now() + 86400000).toISOString(),
+      }]
+    : [];
+  return { settings, scenes: studioScenes(), media, booths, sessions };
+}
+
 export function seedDemo(put: Put) {
   const t = new Date().toISOString();
   const inHours = (h: number) => new Date(Date.now() + h * 3600_000).toISOString();

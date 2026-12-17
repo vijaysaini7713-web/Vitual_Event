@@ -80,6 +80,12 @@ export default function SettingsPage() {
 
         <Card className="space-y-3 p-5">
           <div className="font-semibold">Entry & access</div>
+          <Field label="Who can enter?">
+            <select className={inputCls} value={s.entry ?? 'list'} onChange={(e) => setS({ ...s, entry: e.target.value as 'list' | 'open' })}>
+              <option value="list">Only my guest list</option>
+              <option value="open">Anyone with the link (they type name + email)</option>
+            </select>
+          </Field>
           <p className="rounded-lg bg-neutral-50 p-3 text-xs leading-5 text-neutral-600">
             Guests enter with their email only. An email works only if it is on this event's guest list (Users & access → Add guest or Import CSV).
             Team accounts (admin, moderator, speaker, exhibitor) also confirm a 6-digit code sent to their email. Blocked guests cannot enter.
