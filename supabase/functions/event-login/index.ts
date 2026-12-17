@@ -3,8 +3,8 @@
 //  action "start"  { event, email, name? }  (no login needed)
 //     - published events: guests on the guest list enter; with open registration anyone enters (name asked once)
 //     - draft events: only the organiser's team
-//     - attendees get a one-time sign-in token (no password, no email); team roles get mode "code"
-//       and the app asks Supabase to email a 6-digit code
+//     - everyone whose email is on the list (or is the organiser / platform owner) gets a one-time
+//       sign-in token straight away: no password, no emailed code
 //  action "ensure" { event }  (signed in) – creates the person's profile in that event if they may enter
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
@@ -84,8 +84,7 @@ Deno.serve(async (req) => {
       if (role === 'attendee' && ev.data.status !== 'live') {
         return json({ error: ev.data.status === 'ended' || ev.data.status === 'archived' ? 'This event has ended.' : 'This event has not opened yet. Please come back when it starts.' }, 403);
       }
-      if (role !== 'attendee') return json({ mode: 'code' });
-      if (!profile && !invite && !name) return json({ mode: 'name' }); // open registration: ask for the name once
+      if (!profile && !invite && !name && !platform && !isOwner) return json({ mode: 'name' }); // open registration: ask for the name once
       const userId = await userIdFor(db, email, name);
       await ensureProfile(db, ev, userId, email, name);
       const link = await db.auth.admin.generateLink({ type: 'magiclink', email });
