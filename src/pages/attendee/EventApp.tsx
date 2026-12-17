@@ -6,7 +6,7 @@ import { SceneCanvas } from '../../components/SceneCanvas';
 import { MediaViewer } from '../../components/MediaViewer';
 import { Chat } from '../../components/Chat';
 import { Avatar, Badge, Button, Drawer, Modal, cx, toast, Empty } from '../../components/ui';
-import { zoneIcon } from '../../lib/zone';
+import { NavIcon } from '../../components/NavIcon';
 import type { Booth, BoothTab, PresenceState, Session } from '../../lib/types';
 import { hallPages, orderedBooths, placeBooths } from '../../lib/hall';
 import { boothColor, boothPanelItem } from '../../lib/boothArt';
@@ -272,7 +272,6 @@ export default function EventApp() {
 
   const here = presence.filter((p) => p.location === scene.id && p.userId !== me?.id);
   const zoneCount = (id: string) => presence.filter((p) => p.location === id).length;
-  const ZoneIcon = zoneIcon(scene);
   const closeWelcome = () => {
     sessionStorage.setItem('ve:welcomed', '1');
     setWelcome(false);
@@ -305,7 +304,7 @@ export default function EventApp() {
             <div className="min-w-0 leading-tight">
               <div className="truncate text-sm font-semibold">{settings?.name}</div>
               <div className="flex items-center gap-1 text-[11px] text-white/60">
-                <ZoneIcon size={11} /> {viewBooth ? `Exhibition · ${viewBooth.name}` : scene.name}
+                <NavIcon scene={scene} size={11} /> {viewBooth ? `Exhibition · ${viewBooth.name}` : scene.name}
               </div>
             </div>
           </div>
@@ -415,7 +414,6 @@ export default function EventApp() {
       <div className="absolute inset-x-0 bottom-0 flex justify-center px-2 pb-3 sm:pb-4">
         <nav className="glass flex max-w-full gap-1 overflow-x-auto rounded-2xl p-1.5 shadow-2xl scrollbar-none">
           {navScenes.map((s) => {
-            const Icon = zoneIcon(s);
             const active = s.id === (boothHall ?? scene.id);
             const n = zoneCount(s.id);
             return (
@@ -427,7 +425,7 @@ export default function EventApp() {
                   active ? 'bg-brand text-white shadow-lg shadow-brand/40' : 'text-white/75 hover:bg-white/10 hover:text-white',
                 )}
               >
-                <Icon size={17} />
+                <NavIcon scene={s} size={17} />
                 <span className="max-w-[58px] truncate whitespace-nowrap sm:max-w-none">{s.navLabel || s.name}</span>
                 {n > 0 && !active && <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-emerald-400" />}
               </button>

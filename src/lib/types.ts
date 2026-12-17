@@ -271,6 +271,8 @@ export interface Scene {
   entryVideoSeconds?: number;
   /** bottom menu icon (see NAV_ICONS); picked from the name when empty */
   navIcon?: string;
+  /** organiser's own uploaded menu icon (wins over navIcon) */
+  navIconUrl?: string;
   hotspots: Hotspot[];
   slots: ScreenSlot[];
   updatedAt?: string;

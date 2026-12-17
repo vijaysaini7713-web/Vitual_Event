@@ -11,7 +11,7 @@ import { SceneCanvas } from '../../components/SceneCanvas';
 import { MediaPicker } from '../../components/MediaPicker';
 import { Badge, Button, cx, Field, inputCls, toast } from '../../components/ui';
 import { Card, PageHeader } from './AdminApp';
-import { NAV_ICONS, zoneIcon } from '../../lib/zone';
+import { NavIcon, NavIconPicker } from '../../components/NavIcon';
 import { clampSeconds } from '../../components/TransitionVideo';
 
 function SceneThumb({ scene }: { scene: Scene }) {
@@ -79,6 +79,7 @@ export default function ScenesPage() {
 // ---------------- Bottom menu (the zone dock visitors see) ----------------
 function BottomMenuEditor({ scenes, onNewZone }: { scenes: Scene[]; onNewZone: () => void }) {
   const nav = useNavigate();
+  const [open, setOpen] = useState(false);
   const inMenu = scenes.filter((s) => s.inNav).sort((a, b) => a.navOrder - b.navOrder);
   const hidden = scenes.filter((s) => !s.inNav).sort((a, b) => a.name.localeCompare(b.name));
   const [labels, setLabels] = useState<Record<string, string>>({});
@@ -112,51 +113,60 @@ function BottomMenuEditor({ scenes, onNewZone }: { scenes: Scene[]; onNewZone: (
     await backend.put('scenes', { ...s, navLabel: label && label !== s.name ? label : undefined, updatedAt: nowIso() });
     setLabels(({ [s.id]: _, ...rest }) => rest);
   };
-  const setIcon = (s: Scene, icon: string) => backend.put('scenes', { ...s, navIcon: icon || undefined, updatedAt: nowIso() });
+  const setIcon = (s: Scene, p: { navIcon?: string; navIconUrl?: string }) => backend.put('scenes', { ...s, navIcon: p.navIcon, navIconUrl: p.navIconUrl, updatedAt: nowIso() });
 
   return (
-    <div className="px-6 pt-6">
-      <Card className="p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="min-w-0 flex-1">
-            <div className="font-semibold">Bottom menu</div>
-            <div className="text-xs text-neutral-500">The zone buttons along the bottom of the venue. Rename, reorder, change the icon, or add and remove zones. Changes go live straight away.</div>
+    <div className="px-6 pt-4">
+      <Card className="p-3">
+        {/* collapsed: one line with the menu as it looks */}
+        <div className="flex items-center gap-2">
+          <span className="shrink-0 text-sm font-semibold">Bottom menu</span>
+          <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto scrollbar-none">
+            {inMenu.map((s) => (
+              <span key={s.id} className="flex shrink-0 items-center gap-1 rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-700">
+                <NavIcon scene={s} size={12} /> {s.navLabel || s.name}
+              </span>
+            ))}
+            {!inMenu.length && <span className="text-xs text-neutral-400">empty</span>}
           </div>
-          <select className={cx(inputCls, 'w-56')} value="" onChange={(e) => e.target.value && addToMenu(e.target.value)} disabled={!hidden.length}>
-            <option value="">{hidden.length ? '+ Add a scene to the menu…' : 'All scenes are in the menu'}</option>
-            {hidden.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-          <Button size="sm" variant="outline" onClick={onNewZone}><Plus size={14} /> New zone</Button>
+          <Button size="sm" variant={open ? 'primary' : 'outline'} onClick={() => setOpen(!open)}>
+            <Pencil size={13} /> {open ? 'Done' : 'Edit'}
+          </Button>
         </div>
-        <div className="mt-3 divide-y rounded-xl border">
-          {inMenu.length === 0 && <div className="p-4 text-center text-sm text-neutral-500">The menu is empty. Add a scene above.</div>}
-          {inMenu.map((s, i) => {
-            const Icon = zoneIcon(s);
-            return (
-              <div key={s.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
-                <span className="w-5 text-center text-xs text-neutral-400">{i + 1}</span>
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-neutral-900 text-white"><Icon size={16} /></span>
-                <input
-                  className={cx(inputCls, 'min-w-[140px] flex-1')}
-                  value={labels[s.id] ?? s.navLabel ?? s.name}
-                  onChange={(e) => setLabels({ ...labels, [s.id]: e.target.value })}
-                  onBlur={() => saveLabel(s)}
-                  onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-                  title="Menu label"
-                />
-                <select className={cx(inputCls, 'w-44')} value={s.navIcon ?? ''} onChange={(e) => setIcon(s, e.target.value)} title="Icon">
-                  <option value="">Icon: automatic</option>
-                  {Object.entries(NAV_ICONS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-                </select>
-                {s.entryVideoUrl && s.entryVideoOn !== false && <Badge color="purple">video</Badge>}
-                <button title="Move up" disabled={i === 0} onClick={() => move(i, -1)} className="rounded p-1.5 hover:bg-neutral-100 disabled:opacity-30"><ArrowUp size={15} /></button>
-                <button title="Move down" disabled={i === inMenu.length - 1} onClick={() => move(i, 1)} className="rounded p-1.5 hover:bg-neutral-100 disabled:opacity-30"><ArrowDown size={15} /></button>
-                <button title="Edit scene" onClick={() => nav(`/admin/scenes/${s.id}`)} className="rounded p-1.5 hover:bg-neutral-100"><Pencil size={15} /></button>
-                <button title="Remove from menu" onClick={() => removeFromMenu(s)} className="rounded p-1.5 text-red-600 hover:bg-red-50"><X size={15} /></button>
-              </div>
-            );
-          })}
-        </div>
+
+        {open && (
+          <>
+            <div className="mt-2 divide-y rounded-lg border">
+              {inMenu.map((s, i) => (
+                <div key={s.id} className="flex items-center gap-1.5 px-2 py-1">
+                  <NavIconPicker scene={s} onChange={(p) => setIcon(s, p)} />
+                  <input
+                    className="h-8 min-w-0 flex-1 rounded-md border border-transparent px-2 text-sm hover:border-neutral-200 focus:border-brand focus:outline-none"
+                    value={labels[s.id] ?? s.navLabel ?? s.name}
+                    onChange={(e) => setLabels({ ...labels, [s.id]: e.target.value })}
+                    onBlur={() => saveLabel(s)}
+                    onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+                    title="Menu label (click to rename)"
+                  />
+                  {s.entryVideoUrl && s.entryVideoOn !== false && <Film size={13} className="shrink-0 text-violet-500" aria-label="has entry video" />}
+                  <button title="Move up" disabled={i === 0} onClick={() => move(i, -1)} className="rounded p-1 hover:bg-neutral-100 disabled:opacity-25"><ArrowUp size={14} /></button>
+                  <button title="Move down" disabled={i === inMenu.length - 1} onClick={() => move(i, 1)} className="rounded p-1 hover:bg-neutral-100 disabled:opacity-25"><ArrowDown size={14} /></button>
+                  <button title="Edit scene" onClick={() => nav(`/admin/scenes/${s.id}`)} className="rounded p-1 hover:bg-neutral-100"><Pencil size={14} /></button>
+                  <button title="Remove from menu" onClick={() => removeFromMenu(s)} className="rounded p-1 text-red-600 hover:bg-red-50"><X size={14} /></button>
+                </div>
+              ))}
+              {!inMenu.length && <div className="p-3 text-center text-xs text-neutral-500">The menu is empty. Add a scene below.</div>}
+            </div>
+            <div className="mt-2 flex gap-2">
+              <select className={cx(inputCls, 'h-8 min-w-0 flex-1 py-0 text-xs')} value="" onChange={(e) => e.target.value && addToMenu(e.target.value)} disabled={!hidden.length}>
+                <option value="">{hidden.length ? '+ Add a scene to the menu…' : 'All scenes are in the menu'}</option>
+                {hidden.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+              <Button size="sm" variant="outline" onClick={onNewZone}><Plus size={13} /> New zone</Button>
+            </div>
+            <p className="mt-1.5 text-[11px] text-neutral-400">Click the icon to pick one or upload your own. Click a name to rename. Changes go live straight away.</p>
+          </>
+        )}
       </Card>
     </div>
   );
@@ -518,13 +528,9 @@ export function SceneEditorPage() {
                 <div className="grid grid-cols-2 gap-2">
                   <Field label="Menu label"><input className={inputCls} value={scene.navLabel ?? ''} placeholder={scene.name} onChange={(e) => update({ ...scene, navLabel: e.target.value || undefined })} /></Field>
                   <Field label="Order"><input type="number" className={inputCls} value={scene.navOrder} onChange={(e) => update({ ...scene, navOrder: Number(e.target.value) })} /></Field>
-                  <div className="col-span-2">
-                    <Field label="Menu icon">
-                      <select className={inputCls} value={scene.navIcon ?? ''} onChange={(e) => update({ ...scene, navIcon: e.target.value || undefined })}>
-                        <option value="">Automatic (from the name)</option>
-                        {Object.entries(NAV_ICONS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-                      </select>
-                    </Field>
+                  <div className="col-span-2 flex items-center gap-2 text-sm">
+                    <NavIconPicker scene={scene} onChange={(p) => update({ ...scene, navIcon: p.navIcon, navIconUrl: p.navIconUrl })} />
+                    <span className="text-neutral-600">Menu icon <span className="text-xs text-neutral-400">(click to choose or upload)</span></span>
                   </div>
                 </div>
               )}
