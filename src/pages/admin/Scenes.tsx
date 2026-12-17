@@ -1,6 +1,6 @@
 import { orderedBooths, placeBooths } from '../../lib/hall';
 import { boothColor, boothPanelItem } from '../../lib/boothArt';
-import { ArrowLeft, Copy, Eye, ImageUp, MonitorPlay, MousePointerClick, Plus, Save, Square, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Copy, Eye, Film, ImageUp, MonitorPlay, MousePointerClick, Pencil, Plus, Save, Square, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { backend } from '../../lib/backend';
@@ -11,6 +11,8 @@ import { SceneCanvas } from '../../components/SceneCanvas';
 import { MediaPicker } from '../../components/MediaPicker';
 import { Badge, Button, cx, Field, inputCls, toast } from '../../components/ui';
 import { Card, PageHeader } from './AdminApp';
+import { NAV_ICONS, zoneIcon } from '../../lib/zone';
+import { clampSeconds } from '../../components/TransitionVideo';
 
 function SceneThumb({ scene }: { scene: Scene }) {
   const url = useResolvedUrl(scene.backgroundUrl);
@@ -47,6 +49,7 @@ export default function ScenesPage() {
           <Plus size={16} /> New scene
         </Button>
       </PageHeader>
+      <BottomMenuEditor scenes={scenes} onNewZone={create} />
       <div className="grid gap-4 p-6 sm:grid-cols-2 xl:grid-cols-3">
         {sorted.map((s) => (
           <Card key={s.id} className="overflow-hidden">
@@ -69,6 +72,124 @@ export default function ScenesPage() {
           </Card>
         ))}
       </div>
+    </div>
+  );
+}
+
+// ---------------- Bottom menu (the zone dock visitors see) ----------------
+function BottomMenuEditor({ scenes, onNewZone }: { scenes: Scene[]; onNewZone: () => void }) {
+  const nav = useNavigate();
+  const inMenu = scenes.filter((s) => s.inNav).sort((a, b) => a.navOrder - b.navOrder);
+  const hidden = scenes.filter((s) => !s.inNav).sort((a, b) => a.name.localeCompare(b.name));
+  const [labels, setLabels] = useState<Record<string, string>>({});
+
+  // keep 1..n order whenever the menu changes
+  const saveOrder = async (list: Scene[]) => {
+    await Promise.all(list.map((s, i) => (s.navOrder !== i + 1 || !s.inNav ? backend.put('scenes', { ...s, inNav: true, navOrder: i + 1, updatedAt: nowIso() }) : null)));
+  };
+  const move = (i: number, d: -1 | 1) => {
+    const list = [...inMenu];
+    const j = i + d;
+    if (j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    void saveOrder(list);
+  };
+  const removeFromMenu = async (s: Scene) => {
+    await backend.put('scenes', { ...s, inNav: false, updatedAt: nowIso() });
+    await saveOrder(inMenu.filter((x) => x.id !== s.id));
+    toast(`"${s.navLabel || s.name}" removed from the menu (the scene itself is kept)`, 'success');
+  };
+  const addToMenu = async (id: string) => {
+    const s = scenes.find((x) => x.id === id);
+    if (!s) return;
+    await saveOrder([...inMenu, s]);
+    toast(`"${s.name}" added to the menu`, 'success');
+  };
+  const saveLabel = async (s: Scene) => {
+    const v = labels[s.id];
+    if (v === undefined) return;
+    const label = v.trim();
+    await backend.put('scenes', { ...s, navLabel: label && label !== s.name ? label : undefined, updatedAt: nowIso() });
+    setLabels(({ [s.id]: _, ...rest }) => rest);
+  };
+  const setIcon = (s: Scene, icon: string) => backend.put('scenes', { ...s, navIcon: icon || undefined, updatedAt: nowIso() });
+
+  return (
+    <div className="px-6 pt-6">
+      <Card className="p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="font-semibold">Bottom menu</div>
+            <div className="text-xs text-neutral-500">The zone buttons along the bottom of the venue. Rename, reorder, change the icon, or add and remove zones. Changes go live straight away.</div>
+          </div>
+          <select className={cx(inputCls, 'w-56')} value="" onChange={(e) => e.target.value && addToMenu(e.target.value)} disabled={!hidden.length}>
+            <option value="">{hidden.length ? '+ Add a scene to the menu…' : 'All scenes are in the menu'}</option>
+            {hidden.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+          <Button size="sm" variant="outline" onClick={onNewZone}><Plus size={14} /> New zone</Button>
+        </div>
+        <div className="mt-3 divide-y rounded-xl border">
+          {inMenu.length === 0 && <div className="p-4 text-center text-sm text-neutral-500">The menu is empty. Add a scene above.</div>}
+          {inMenu.map((s, i) => {
+            const Icon = zoneIcon(s);
+            return (
+              <div key={s.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
+                <span className="w-5 text-center text-xs text-neutral-400">{i + 1}</span>
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-neutral-900 text-white"><Icon size={16} /></span>
+                <input
+                  className={cx(inputCls, 'min-w-[140px] flex-1')}
+                  value={labels[s.id] ?? s.navLabel ?? s.name}
+                  onChange={(e) => setLabels({ ...labels, [s.id]: e.target.value })}
+                  onBlur={() => saveLabel(s)}
+                  onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+                  title="Menu label"
+                />
+                <select className={cx(inputCls, 'w-44')} value={s.navIcon ?? ''} onChange={(e) => setIcon(s, e.target.value)} title="Icon">
+                  <option value="">Icon: automatic</option>
+                  {Object.entries(NAV_ICONS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+                </select>
+                {s.entryVideoUrl && s.entryVideoOn !== false && <Badge color="purple">video</Badge>}
+                <button title="Move up" disabled={i === 0} onClick={() => move(i, -1)} className="rounded p-1.5 hover:bg-neutral-100 disabled:opacity-30"><ArrowUp size={15} /></button>
+                <button title="Move down" disabled={i === inMenu.length - 1} onClick={() => move(i, 1)} className="rounded p-1.5 hover:bg-neutral-100 disabled:opacity-30"><ArrowDown size={15} /></button>
+                <button title="Edit scene" onClick={() => nav(`/admin/scenes/${s.id}`)} className="rounded p-1.5 hover:bg-neutral-100"><Pencil size={15} /></button>
+                <button title="Remove from menu" onClick={() => removeFromMenu(s)} className="rounded p-1.5 text-red-600 hover:bg-red-50"><X size={15} /></button>
+              </div>
+            );
+          })}
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+// ---------------- Video that plays before a click opens its target ----------------
+function VideoFirstEditor({ url, on, seconds, onChange, title, hint }: { url?: string; on: boolean; seconds?: number; title: string; hint: string; onChange: (v: { url?: string; on: boolean; seconds: number }) => void }) {
+  const [media] = useCollection('media');
+  const current = media.find((m) => m.url === url);
+  const secs = clampSeconds(seconds);
+  return (
+    <div className="rounded-xl border border-violet-200 bg-violet-50 p-3">
+      <div className="flex items-center gap-2">
+        <Film size={15} className="text-violet-700" />
+        <div className="flex-1 text-sm font-semibold text-violet-900">{title}</div>
+        <label className="flex cursor-pointer items-center gap-1.5 text-xs font-medium text-violet-900">
+          <input type="checkbox" checked={on && !!url} disabled={!url} onChange={(e) => onChange({ url, on: e.target.checked, seconds: secs })} />
+          {on && url ? 'On' : 'Off'}
+        </label>
+      </div>
+      <p className="mt-1 text-xs text-violet-900/70">{hint}</p>
+      <div className="mt-2">
+        <MediaPicker value={current?.id} fallbackUrl={current ? undefined : url} kinds={['video']} onChange={(m) => onChange({ url: m?.url, on: !!m, seconds: secs })} />
+      </div>
+      {url && (
+        <div className="mt-2">
+          <div className="flex justify-between text-xs text-violet-900/80">
+            <span>Play for</span>
+            <b>{secs} seconds, then fade out</b>
+          </div>
+          <input type="range" min={3} max={15} value={secs} className="w-full accent-violet-600" onChange={(e) => onChange({ url, on, seconds: Number(e.target.value) })} />
+        </div>
+      )}
     </div>
   );
 }
@@ -182,7 +303,6 @@ export function SceneEditorPage() {
   }, [original]);
 
   const bgMedia = useMemo(() => media.find((m) => m.url === scene?.backgroundUrl), [media, scene?.backgroundUrl]);
-  const entryMedia = useMemo(() => media.find((m) => m.url === scene?.entryVideoUrl), [media, scene?.entryVideoUrl]);
   const [allBooths] = useCollection('booths');
   const hallPreview = useMemo(() => {
     if (!scene?.boothLayout) return undefined;
@@ -202,9 +322,9 @@ export function SceneEditorPage() {
     toast('Scene saved – visitors see the change immediately', 'success');
   };
 
-  const addAt = (pt: Pt) => {
-    if (!addMode) return;
-    if (addMode === 'slot') {
+  const addAt = (pt: Pt, mode: AddMode = addMode) => {
+    if (!mode) return;
+    if (mode === 'slot') {
       const w = 16, h = 16;
       const slot: ScreenSlot = {
         id: uid('s_'),
@@ -225,8 +345,8 @@ export function SceneEditorPage() {
         label: 'New touch point',
         x: +pt.x.toFixed(2),
         y: +pt.y.toFixed(2),
-        style: addMode,
-        ...(addMode === 'area' ? { w: 12, h: 18 } : {}),
+        style: mode,
+        ...(mode === 'area' ? { w: 12, h: 18 } : {}),
         action: { type: 'none' },
       };
       update({ ...scene, hotspots: [...scene.hotspots, h] });
@@ -239,10 +359,11 @@ export function SceneEditorPage() {
   const slot = scene.slots.find((s) => s.id === sel);
   const patchHs = (p: Partial<Hotspot>) => update({ ...scene, hotspots: scene.hotspots.map((h) => (h.id === sel ? { ...h, ...p } : h)) });
   const patchSlot = (p: Partial<ScreenSlot>) => update({ ...scene, slots: scene.slots.map((s) => (s.id === sel ? { ...s, ...p } : s)) });
-  const delSel = () => {
-    update({ ...scene, hotspots: scene.hotspots.filter((h) => h.id !== sel), slots: scene.slots.filter((s) => s.id !== sel) });
+  const delItem = (id: string | null) => {
+    update({ ...scene, hotspots: scene.hotspots.filter((h) => h.id !== id), slots: scene.slots.filter((s) => s.id !== id) });
     setSel(null);
   };
+  const delSel = () => delItem(sel);
 
   return (
     <div className="flex h-full flex-col">
@@ -280,7 +401,7 @@ export function SceneEditorPage() {
             selectedId={sel}
             onSelect={setSel}
             onChange={update}
-            onCanvasClick={addAt}
+            onCanvasClick={(pt) => addAt(pt)}
             hall={hallPreview}
           />
           {scene.boothLayout && (
@@ -306,6 +427,14 @@ export function SceneEditorPage() {
                 </select>
               </Field>
               <Field label="On click"><ActionEditor value={hs.action} onChange={(action) => patchHs({ action })} /></Field>
+              <VideoFirstEditor
+                title="Video before opening"
+                hint="Plays full-screen when this touch point is clicked (up to 15 seconds), then fades out into what it opens."
+                url={hs.clickVideo?.url}
+                on={!!hs.clickVideo?.on}
+                seconds={hs.clickVideo?.seconds}
+                onChange={(v) => patchHs({ clickVideo: v.url ? { url: v.url, on: v.on, seconds: v.seconds } : undefined })}
+              />
               <p className="text-xs text-neutral-400">Drag it on the picture to move{hs.style === 'area' ? ', drag the yellow corner to resize' : ''}. Position {hs.x.toFixed(1)}%, {hs.y.toFixed(1)}%.</p>
             </>
           ) : slot ? (
@@ -374,9 +503,14 @@ export function SceneEditorPage() {
               <Field label="Background (render image or looping video)">
                 <MediaPicker value={bgMedia?.id} fallbackUrl={scene.backgroundKind === 'image' ? scene.backgroundUrl : undefined} kinds={['image', 'video']} allowNone={false} onChange={(m) => m && update({ ...scene, backgroundUrl: m.url, backgroundKind: m.kind === 'video' ? 'video' : 'image' })} />
               </Field>
-              <Field label="Entry transition video (optional)" hint="Plays full-screen when a visitor enters, e.g. a walk-through or tunnel render.">
-                <MediaPicker value={entryMedia?.id} kinds={['video']} onChange={(m) => update({ ...scene, entryVideoUrl: m?.url })} />
-              </Field>
+              <VideoFirstEditor
+                title="Entry video"
+                hint="Plays whenever a visitor comes into this zone (bottom menu or a touch point), e.g. a walk-through render, then fades into the zone."
+                url={scene.entryVideoUrl}
+                on={!!scene.entryVideoUrl && scene.entryVideoOn !== false}
+                seconds={scene.entryVideoSeconds}
+                onChange={(v) => update({ ...scene, entryVideoUrl: v.url, entryVideoOn: v.on, entryVideoSeconds: v.seconds })}
+              />
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={scene.inNav} onChange={(e) => update({ ...scene, inNav: e.target.checked })} /> Show in bottom menu
               </label>
@@ -384,21 +518,40 @@ export function SceneEditorPage() {
                 <div className="grid grid-cols-2 gap-2">
                   <Field label="Menu label"><input className={inputCls} value={scene.navLabel ?? ''} placeholder={scene.name} onChange={(e) => update({ ...scene, navLabel: e.target.value || undefined })} /></Field>
                   <Field label="Order"><input type="number" className={inputCls} value={scene.navOrder} onChange={(e) => update({ ...scene, navOrder: Number(e.target.value) })} /></Field>
+                  <div className="col-span-2">
+                    <Field label="Menu icon">
+                      <select className={inputCls} value={scene.navIcon ?? ''} onChange={(e) => update({ ...scene, navIcon: e.target.value || undefined })}>
+                        <option value="">Automatic (from the name)</option>
+                        {Object.entries(NAV_ICONS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+                      </select>
+                    </Field>
+                  </div>
                 </div>
               )}
               <div className="rounded-lg bg-neutral-50 p-3 text-xs text-neutral-500">
                 <b>Tip:</b> In Blender render each zone at 16:9 (e.g. 3840×2160). For LED walls/standees, render them plain – then add a “Screen” here so the content can change without re-rendering.
               </div>
               <div>
-                <div className="mb-1 text-xs font-medium text-neutral-600">Items in this scene</div>
+                <div className="mb-1 flex items-center justify-between">
+                  <span className="text-xs font-medium text-neutral-600">Items in this scene</span>
+                  <span className="flex gap-1">
+                    <Button size="sm" variant="outline" onClick={() => addAt({ x: 50, y: 50 }, 'pill')}><Plus size={13} /> Touch point</Button>
+                    <Button size="sm" variant="outline" onClick={() => addAt({ x: 50, y: 50 }, 'slot')}><Plus size={13} /> Screen</Button>
+                  </span>
+                </div>
                 <div className="divide-y rounded-lg border text-sm">
-                  {[...scene.hotspots.map((h) => ({ id: h.id, label: h.label, t: 'touch point' })), ...scene.slots.map((s) => ({ id: s.id, label: s.label, t: 'screen' }))].map((i) => (
-                    <button key={i.id} onClick={() => setSel(i.id)} className="flex w-full justify-between px-3 py-1.5 text-left hover:bg-neutral-50">
-                      <span className="truncate">{i.label}</span>
-                      <span className="text-xs text-neutral-400">{i.t}</span>
-                    </button>
+                  {scene.hotspots.length + scene.slots.length === 0 && <div className="px-3 py-3 text-center text-xs text-neutral-400">Nothing yet – add a touch point or a screen.</div>}
+                  {[...scene.hotspots.map((h) => ({ id: h.id, label: h.label, t: h.clickVideo?.on ? 'touch point · video' : 'touch point' })), ...scene.slots.map((s) => ({ id: s.id, label: s.label, t: 'screen' }))].map((i) => (
+                    <div key={i.id} className="flex items-center hover:bg-neutral-50">
+                      <button onClick={() => setSel(i.id)} className="flex min-w-0 flex-1 justify-between gap-2 px-3 py-1.5 text-left">
+                        <span className="truncate">{i.label}</span>
+                        <span className="shrink-0 text-xs text-neutral-400">{i.t}</span>
+                      </button>
+                      <button title="Remove" onClick={() => delItem(i.id)} className="mr-1 rounded p-1 text-red-500 hover:bg-red-50"><Trash2 size={13} /></button>
+                    </div>
                   ))}
                 </div>
+                <p className="mt-1 text-xs text-neutral-400">New items appear in the middle of the picture – drag them into place, then press Save.</p>
               </div>
             </>
           )}

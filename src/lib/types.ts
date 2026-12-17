@@ -222,6 +222,15 @@ export interface Hotspot {
   h?: number;
   style: 'pulse' | 'pill' | 'area' | 'hidden';
   action: HotspotAction;
+  /** optional video that plays first (max 15 s), then fades out into whatever the click opens */
+  clickVideo?: ClickVideo;
+}
+
+export interface ClickVideo {
+  url: string;
+  on: boolean;
+  /** seconds to play before the fade (3–15) */
+  seconds: number;
 }
 
 export interface ScreenSlot {
@@ -256,6 +265,12 @@ export interface Scene {
   backgroundUrl: string;
   backgroundKind: 'image' | 'video';
   entryVideoUrl?: string; // transition video played when entering
+  /** entry video switched on (default on when a video is set) */
+  entryVideoOn?: boolean;
+  /** seconds of the entry video to play before the fade (3–15, default 12) */
+  entryVideoSeconds?: number;
+  /** bottom menu icon (see NAV_ICONS); picked from the name when empty */
+  navIcon?: string;
   hotspots: Hotspot[];
   slots: ScreenSlot[];
   updatedAt?: string;

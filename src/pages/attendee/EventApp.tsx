@@ -12,7 +12,8 @@ import { hallPages, orderedBooths, placeBooths } from '../../lib/hall';
 import { boothColor, boothPanelItem } from '../../lib/boothArt';
 import { embedUrl, useApp, useCollection, useMediaMap, usePresence, useResolvedUrl } from '../../lib/hooks';
 import { track } from '../../lib/tracker';
-import type { HotspotAction, MediaItem } from '../../lib/types';
+import type { Hotspot, HotspotAction, MediaItem } from '../../lib/types';
+import { TransitionVideo } from '../../components/TransitionVideo';
 import { fmtTime, isStaff } from '../../lib/util';
 import { AttentionOverlay, useRuntime } from './runtime';
 import { BoothPanel, LeaderboardPanel, LibraryPanel } from './Panels';
@@ -150,8 +151,10 @@ export default function EventApp() {
   const [welcome, setWelcome] = useState(() => !sessionStorage.getItem('ve:welcomed'));
   const [seenNotices, setSeenNotices] = useState(() => Number(localStorage.getItem('ve:noticesSeen') || 0));
   const [intro, setIntro] = useState(() => !!settings?.introVideoUrl && !sessionStorage.getItem('ve:introSeen'));
-  const [transition, setTransition] = useState<string | null>(null);
+  const [transition, setTransition] = useState<{ url: string; seconds?: number; then?: () => void } | null>(null);
   const lastScene = useRef<{ id: string; at: number } | null>(null);
+  // a touch point's own video already played, so skip the next zone's entry video
+  const skipEntry = useRef(false);
 
 
   const { attention } = useRuntime({ location: table ? `table:${table}` : booth ? `booth:${booth}` : viewBooth ? `booth:${viewBooth.id}` : scene?.id ?? 'lobby' });
@@ -166,7 +169,8 @@ export default function EventApp() {
     if (prev && prev.id !== scene.id) track('scene_leave', { sceneId: prev.id, meta: { seconds: Math.round((Date.now() - prev.at) / 1000) } });
     if (!prev || prev.id !== scene.id) {
       track('scene_enter', { sceneId: scene.id });
-      if (prev && scene.entryVideoUrl) setTransition(scene.entryVideoUrl);
+      if (skipEntry.current) skipEntry.current = false;
+      else if (prev && scene.entryVideoUrl && scene.entryVideoOn !== false) setTransition({ url: scene.entryVideoUrl, seconds: scene.entryVideoSeconds });
     }
     lastScene.current = { id: scene.id, at: Date.now() };
   }, [scene?.id]);
@@ -230,6 +234,20 @@ export default function EventApp() {
     }
   };
 
+  // touch point with its own video: play it first, then fade into what the click opens
+  const onHotspot = (a: HotspotAction, _label?: string, h?: Hotspot) => {
+    const v = h?.clickVideo;
+    if (!v?.on || !v.url || a.type === 'none') return onAction(a);
+    setTransition({
+      url: v.url,
+      seconds: v.seconds,
+      then: () => {
+        if (a.type === 'scene' || a.type === 'booth') skipEntry.current = true;
+        onAction(a);
+      },
+    });
+  };
+
   // live counts per hotspot target (e.g. "Auditorium · 34 here")
   const counts = useMemo(() => {
     const byLoc = new Map<string, number>();
@@ -267,7 +285,7 @@ export default function EventApp() {
           <SceneCanvas
             scene={scene}
             media={media}
-            onAction={onAction}
+            onAction={onHotspot}
             counts={counts}
             hall={hallProps && { ...hallProps, onPage: setHallPage }}
             slotItem={viewBooth ? (sl) => (sl.bind ? boothPanelItem(viewBooth, sl.bind, media, boothIndex) : undefined) : undefined}
@@ -488,7 +506,7 @@ export default function EventApp() {
           }}
         />
       )}
-      {transition && <FullVideo url={transition} onDone={() => setTransition(null)} />}
+      {transition && <TransitionVideo key={transition.url} url={transition.url} seconds={transition.seconds} onReveal={transition.then} onClose={() => setTransition(null)} />}
       
       {openBooth && <BoothPanel key={openBooth.id + (boothTab ?? '')} booth={openBooth} initialTab={boothTab} onClose={() => { setBooth(null); setBoothTab(undefined); }} onOpen={openMedia} />}
       {library && <LibraryPanel {...library} onClose={() => setLibrary(null)} onOpen={openMedia} />}

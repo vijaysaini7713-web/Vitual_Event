@@ -1,8 +1,30 @@
-import { CalendarDays, BookOpen, Coffee, Home, LifeBuoy, Mic2, Store, Trophy, Video, type LucideIcon, MapPin, MessagesSquare, FileText, Users } from 'lucide-react';
+import { CalendarDays, BookOpen, Coffee, Home, LifeBuoy, Mic2, Store, Trophy, Video, type LucideIcon, MapPin, MessagesSquare, FileText, Users, Star, Gift, Gamepad2, Presentation, Building2, Camera } from 'lucide-react';
 import type { HotspotAction, Scene } from './types';
 
-/** Pick a sensible icon for a zone from its name. */
-export function zoneIcon(scene: Pick<Scene, 'name' | 'id'>): LucideIcon {
+/** Icons an organiser can pick for a bottom-menu item. */
+export const NAV_ICONS: Record<string, { label: string; icon: LucideIcon }> = {
+  home: { label: 'Lobby / home', icon: Home },
+  stage: { label: 'Auditorium / stage', icon: Mic2 },
+  store: { label: 'Exhibition / booths', icon: Store },
+  lounge: { label: 'Lounge / cafe', icon: Coffee },
+  resource: { label: 'Resources / library', icon: BookOpen },
+  help: { label: 'Help desk', icon: LifeBuoy },
+  people: { label: 'People / networking', icon: Users },
+  agenda: { label: 'Agenda', icon: CalendarDays },
+  video: { label: 'Video', icon: Video },
+  talk: { label: 'Presentation', icon: Presentation },
+  building: { label: 'Building', icon: Building2 },
+  photo: { label: 'Photo booth', icon: Camera },
+  game: { label: 'Games', icon: Gamepad2 },
+  gift: { label: 'Gifts / offers', icon: Gift },
+  trophy: { label: 'Leaderboard', icon: Trophy },
+  star: { label: 'Star', icon: Star },
+  pin: { label: 'Pin', icon: MapPin },
+};
+
+/** Pick a sensible icon for a zone: the organiser's choice, else from its name. */
+export function zoneIcon(scene: Pick<Scene, 'name' | 'id'> & { navIcon?: string }): LucideIcon {
+  if (scene.navIcon && NAV_ICONS[scene.navIcon]) return NAV_ICONS[scene.navIcon].icon;
   const n = `${scene.name} ${scene.id}`.toLowerCase();
   if (/lobby|home|entrance/.test(n)) return Home;
   if (/audi|stage|keynote|hall a/.test(n)) return Mic2;

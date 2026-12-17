@@ -13,7 +13,7 @@ interface Props {
   scene: Scene;
   media: Map<string, MediaItem>;
   fit?: CanvasFit;
-  onAction?: (a: HotspotAction, label: string) => void;
+  onAction?: (a: HotspotAction, label: string, hotspot?: Hotspot) => void;
   // editor
   editable?: boolean;
   selectedId?: string | null;
@@ -328,7 +328,7 @@ export function SceneCanvas(p: Props) {
 
   const clickHotspot = (h: Hotspot) => {
     if (editable) return p.onSelect?.(h.id);
-    p.onAction?.(h.action, h.label);
+    p.onAction?.(h.action, h.label, h);
   };
 
   return (
