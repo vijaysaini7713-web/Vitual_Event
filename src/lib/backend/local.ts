@@ -5,7 +5,7 @@
  */
 import { get as idbGet, set as idbSet } from 'idb-keyval';
 import type { Backend, CreateEventOptions, LeaderRow, PresenceHandle } from './types';
-import type { Change, CollectionName, Collections, LiveMessage, PlatformEvent, PresenceState, Profile } from '../types';
+import type { Change, CollectionName, Collections, LiveMessage, PlatformEvent, PresenceState, Profile, Role } from '../types';
 import { computeLeaderboard, nowIso, uid } from '../util';
 import { boothTemplateScene, extraBooths, hallScene, previousPosters, seedDemo, SEED_VERSION } from '../seed';
 import { BOOTH_SCENES, venueScenes } from '../venue';
@@ -233,6 +233,18 @@ function ensureSeed() {
     persist('settings');
     localStorage.setItem('ve:venuePhotos', '1');
   }
+  if (localStorage.getItem('ve:teamEmails') !== '1') {
+    // organiser's own logins (listed emails go straight in, no code)
+    const inv = load('invites');
+    const add = (id: string, name: string, role: Role) => {
+      if (!inv[id]) inv[id] = { id, name, role, createdAt: nowIso() };
+    };
+    add('vijaysaini7713@gmail.com', 'Vijay Saini', 'superadmin');
+    add('vijay7713@gmail.com', 'Vijay (Event Admin)', 'superadmin');
+    add('vijay.s@dreamcast.co', 'Vijay S', 'attendee');
+    persist('invites');
+    localStorage.setItem('ve:teamEmails', '1');
+  }
 }
 
 
@@ -327,17 +339,9 @@ export function createLocalBackend(): Backend {
       if (!prof && !invite) throw new Error('This email is not on the guest list for this event. Please use the email you registered with, or contact the organiser.');
       if (prof?.status === 'blocked') throw new Error('Your access to this event has been blocked. Please contact the organiser.');
       const role = prof?.role ?? invite!.role;
-      if (role !== 'attendee') {
-        // team accounts confirm with a one-time code (in the demo it is shown on screen)
-        const code = String(Math.floor(100000 + Math.random() * 900000));
-        const codes = JSON.parse(sessionStorage.getItem(CODES_KEY) || '{}');
-        codes[email] = { code, at: Date.now() };
-        sessionStorage.setItem(CODES_KEY, JSON.stringify(codes));
-        return { needsCode: true, demoCode: code };
-      }
       if (!prof) {
         prof = {
-          id: uid('u_'), name: invite!.name || email.split('@')[0], email, role: 'attendee', status: 'approved',
+          id: uid('u_'), name: invite!.name || email.split('@')[0], email, role, status: 'approved',
           boothId: invite!.boothId, consentAt: nowIso(), createdAt: nowIso(),
         };
         await b.put('profiles', prof);
